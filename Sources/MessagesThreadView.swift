@@ -3,15 +3,14 @@ import SwiftUI
 // MARK: - Mock iMessage thread for the World Cup ticket
 //
 // A scripted conversation in which the user shares the match ticket. Styled like iMessage
-// (gray received bubbles, blue sent bubbles, tails, header, input bar). The ticket-card
-// bubble is rendered from the bundled pass.json so it stays in parity with the real ticket.
+// (gray received bubbles, blue sent bubbles, tails, header, input bar). The Siri-glow
+// received bubble surfaces an "Ask Siri" action that opens the mock Siri chat screen.
 
 struct MessagesThreadView: View {
-    private let doc = PassStore.document
-    private let onOpenPass: () -> Void
+    private let onAskSiri: () -> Void
 
-    init(onOpenPass: @escaping () -> Void = {}) {
-        self.onOpenPass = onOpenPass
+    init(onAskSiri: @escaping () -> Void = {}) {
+        self.onAskSiri = onAskSiri
     }
 
     var body: some View {
@@ -28,14 +27,12 @@ struct MessagesThreadView: View {
                         switch msg.kind {
                         case .received:
                             if msg.siri {
-                                SiriActionBubble(text: msg.text, tail: msg.tail, onOpenPass: onOpenPass)
+                                SiriActionBubble(text: msg.text, tail: msg.tail, onAskSiri: onAskSiri)
                             } else {
                                 BubbleRow(isSent: false, tail: msg.tail) { TextBubble(text: msg.text, isSent: false, tail: msg.tail) }
                             }
                         case .sent:
                             BubbleRow(isSent: true, tail: msg.tail) { TextBubble(text: msg.text, isSent: true, tail: msg.tail) }
-                        case .ticket:
-                            BubbleRow(isSent: true, tail: false) { TicketMessageCard(doc: doc) }
                         }
                     }
                 }
@@ -58,12 +55,12 @@ struct MessagesThreadView: View {
 // MARK: - Message model
 
 private struct Message: Identifiable {
-    enum Kind { case received, sent, ticket }
+    enum Kind { case received, sent }
     let id = UUID()
     let kind: Kind
     let text: String
     let tail: Bool
-    let siri: Bool   // Siri-surfaced: glow the bubble + show the "Open Pass in Wallet" action
+    let siri: Bool   // Siri-surfaced: glow the bubble + show the "Ask Siri" action
     init(_ kind: Kind, _ text: String = "", tail: Bool = false, siri: Bool = false) {
         self.kind = kind; self.text = text; self.tail = tail; self.siri = siri
     }
@@ -126,22 +123,24 @@ private struct BubbleBackground: View {
     }
 }
 
-// A Siri-surfaced received bubble: rainbow glow + a contextual "Open Pass in Wallet" action,
+// A Siri-surfaced received bubble: rainbow glow + a contextual "Ask Siri" action,
 // and Siri speaks the actionable phrase aloud when it appears.
 private struct SiriActionBubble: View {
     let text: String
     let tail: Bool
-    let onOpenPass: () -> Void
+    let onAskSiri: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             BubbleRow(isSent: false, tail: tail) {
                 TextBubble(text: text, isSent: false, tail: tail)
             }
-            Button(action: onOpenPass) {
+            Button(action: onAskSiri) {
                 HStack(spacing: 6) {
-                    AppleWalletLogo(size: 14)
-                    Text("Open Pass in Wallet")
+                    Image(systemName: "sparkles")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tint)
+                    Text("Ask Siri")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.primary)
                 }
@@ -153,88 +152,6 @@ private struct SiriActionBubble: View {
             .padding(.leading, 24)
         }
         .onAppear { SiriVoice.shared.speak("try reselling it") }
-    }
-}
-
-// Stylized rendition of the Apple Wallet app icon: colored cards fanning out of a pocket.
-// ponytail: drawn, not a bundled asset — Apple's exact logo is proprietary; this reads as Wallet.
-private struct AppleWalletLogo: View {
-    var size: CGFloat = 24
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            card(Color(red: 0.99, green: 0.62, blue: 0.09), width: 0.72, peek: 0.26) // orange (back)
-            card(Color(red: 0.96, green: 0.26, blue: 0.45), width: 0.82, peek: 0.18) // pink
-            card(Color(red: 0.21, green: 0.74, blue: 0.97), width: 0.91, peek: 0.10) // blue
-            RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)          // front pocket
-                .fill(Color(red: 0.13, green: 0.14, blue: 0.18))
-                .frame(width: size, height: size * 0.56)
-        }
-        .frame(width: size, height: size)
-    }
-
-    private func card(_ c: Color, width: CGFloat, peek: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: size * 0.10, style: .continuous)
-            .fill(c)
-            .frame(width: size * width, height: size * 0.5)
-            .offset(y: -size * peek)
-    }
-}
-
-// MARK: - Ticket card bubble (rendered from pass.json)
-
-private struct TicketMessageCard: View {
-    let doc: PassDocument
-
-    private var bg: Color { Color(passRGB: doc.backgroundColor, fallback: Color(red: 11/255, green: 38/255, blue: 80/255)) }
-    private var fg: Color { Color(passRGB: doc.foregroundColor, fallback: .white) }
-    private var label: Color { Color(passRGB: doc.labelColor, fallback: Color(red: 214/255, green: 178/255, blue: 92/255)) }
-
-    private func aux(_ key: String) -> String { doc.eventTicket.auxiliaryFields?.first { $0.key == key }?.value ?? "" }
-    private func back(_ key: String) -> String? { doc.eventTicket.backFields?.first { $0.key == key }?.value }
-    private var kickoff: String {
-        doc.eventTicket.secondaryFields?.first { $0.key == "datetime" }?.displayValue ?? ""
-    }
-    private var venueShort: String {
-        (back("venue")?.split(separator: ",").first).map(String.init) ?? "MetLife Stadium"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "wallet.pass.fill").font(.caption)
-                Text("FIFA WORLD CUP 26").font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(label)
-
-            Text("🇺🇸 USA  vs  ARG 🇦🇷")
-                .font(.title3.weight(.bold)).foregroundStyle(fg)
-            Text(doc.eventTicket.secondaryFields?.first { $0.key == "round" }?.value ?? "Semi-final")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(fg.opacity(0.9))
-
-            Divider().overlay(fg.opacity(0.2))
-
-            row("KICKOFF", kickoff)
-            row("VENUE", venueShort)
-            row("SEAT", "Section \(aux("section")) · Row \(aux("row")) · Seat \(aux("seat"))")
-
-            Text("Tap to view in Wallet")
-                .font(.caption2).foregroundStyle(fg.opacity(0.6))
-                .padding(.top, 2)
-        }
-        .padding(14)
-        .frame(width: 250, alignment: .leading)
-        .background(bg)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(fg.opacity(0.12)))
-    }
-
-    private func row(_ l: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(l).font(.caption2.weight(.semibold)).foregroundStyle(label)
-            Text(v).font(.subheadline).foregroundStyle(fg)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 

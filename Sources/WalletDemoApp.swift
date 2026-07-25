@@ -2,12 +2,12 @@ import SwiftUI
 
 @main
 struct WalletDemoApp: App {
-    enum Screen { case messages, pass }
+    enum Screen { case messages, siri }
 
-    // `-FlowStep pass` jumps straight to the auto-flipped pass + Siri resell prompt (for
-    // screenshots); default is the Messages thread.
+    // `-FlowStep siri` jumps straight to the Siri chat mock (for screenshots);
+    // default is the Messages thread.
     @State private var screen: Screen =
-        UserDefaults.standard.string(forKey: "FlowStep") == "pass" ? .pass : .messages
+        UserDefaults.standard.string(forKey: "FlowStep") == "siri" ? .siri : .messages
 
     var body: some Scene {
         WindowGroup {
@@ -15,12 +15,12 @@ struct WalletDemoApp: App {
                 switch screen {
                 case .messages:
                     MessagesThreadView {
-                        withAnimation(.easeInOut(duration: 0.35)) { screen = .pass }
+                        withAnimation(.easeInOut(duration: 0.35)) { screen = .siri }
                     }
-                case .pass:
-                    ContentView(initiallyFlipped: true,
-                                siriPrompt: "Would you like me to check resell tickets?",
-                                onBack: { withAnimation(.easeInOut(duration: 0.35)) { screen = .messages } })
+                case .siri:
+                    SiriChatView(onBack: {
+                        withAnimation(.easeInOut(duration: 0.35)) { screen = .messages }
+                    })
                 }
             }
             .transition(.opacity)
