@@ -60,7 +60,7 @@ struct SiriChatView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular, in: Circle())
+            .glassEffect(.regular.interactive(), in: Circle())
             Spacer()
         }
         .padding(.horizontal, 14)
@@ -157,51 +157,56 @@ struct SiriChatView: View {
     // MARK: Bottom input bar
 
     private var inputBar: some View {
-        HStack(spacing: 10) {
-            Menu {
-                ForEach(cannedPrompts, id: \.self) { prompt in
-                    Button(prompt) {
-                        fieldFocused = false
-                        appendTurn(.userBubble(prompt))
-                        appendTurn(bestMatch(for: prompt))
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 10) {
+                Menu {
+                    ForEach(cannedPrompts, id: \.self) { prompt in
+                        Button(prompt) {
+                            fieldFocused = false
+                            appendTurn(.userBubble(prompt))
+                            appendTurn(bestMatch(for: prompt))
+                        }
                     }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.title3.weight(.regular))
+                        .foregroundStyle(.primary)
+                        .frame(width: 38, height: 38)
                 }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 38, height: 38)
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular, in: Circle())
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
+                .overlay { Circle().strokeBorder(Color(.systemGray4), lineWidth: 1) }
 
-            HStack {
-                TextField("Ask Siri", text: $draft)
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(Color(.label))
-                    .submitLabel(.send)
-                    .focused($fieldFocused)
-                    .onSubmit { submitDraft() }
-                Spacer()
-            }
-            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 10)
-            .glassEffect(.regular, in: Capsule())
+                HStack {
+                    TextField("Ask Siri", text: $draft)
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(Color(.label))
+                        .submitLabel(.send)
+                        .focused($fieldFocused)
+                        .onSubmit { submitDraft() }
+                    Spacer()
+                }
+                .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 10)
+                .glassEffect(.regular, in: Capsule())
+                .overlay { Capsule().strokeBorder(Color(.systemGray4), lineWidth: 1) }
 
-            Button {
-                fieldFocused = false
-                appendTurn(.userBubble(micPrompt))
-                appendTurn(bestMatch(for: micPrompt))
-            } label: {
-                Image(systemName: "mic")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 38, height: 38)
+                Button {
+                    fieldFocused = false
+                    appendTurn(.userBubble(micPrompt))
+                    appendTurn(bestMatch(for: micPrompt))
+                } label: {
+                    Image(systemName: "mic")
+                        .font(.title3.weight(.regular))
+                        .foregroundStyle(.primary)
+                        .frame(width: 38, height: 38)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
+                .overlay { Circle().strokeBorder(Color(.systemGray4), lineWidth: 1) }
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular, in: Circle())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
     }
 
     // MARK: Helpers
