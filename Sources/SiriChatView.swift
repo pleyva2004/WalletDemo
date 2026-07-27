@@ -8,11 +8,20 @@ import SwiftUI
 
 struct SiriChatView: View {
     let onBack: () -> Void
+    let onBackToMessages: () -> Void
 
-    @State private var messages: [ChatTurn] = seedMessages
+    @State private var messages: [ChatTurn]
     @State private var draft: String = ""
-    @State private var showPeek: Bool = true
+    @State private var showPeek: Bool
     @FocusState private var fieldFocused: Bool
+
+    // fresh = true starts an empty "new chat"; false resumes the seeded resale conversation.
+    init(fresh: Bool = false, onBack: @escaping () -> Void, onBackToMessages: @escaping () -> Void) {
+        self.onBack = onBack
+        self.onBackToMessages = onBackToMessages
+        _messages = State(initialValue: fresh ? [] : seedMessages)
+        _showPeek = State(initialValue: !fresh)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -52,19 +61,33 @@ struct SiriChatView: View {
 
     private var topBar: some View {
         HStack {
-            Button(action: onBack) {
-                Image(systemName: "chevron.backward")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.blue)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                messagesBackButton
+                Button(action: onBack) {
+                    Image(systemName: "chevron.backward")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.blue)
+                        .frame(width: 38, height: 38)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: Circle())
             Spacer()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(.top, 0)
+        .padding(.bottom, 6)
+    }
+
+    // ponytail: plain text back-link, iOS style; duplicated in SiriHomeView (6 lines beats a shared file)
+    private var messagesBackButton: some View {
+        Button(action: onBackToMessages) {
+            Text("‹ Messages")
+                .font(.subheadline)
+                .foregroundStyle(Color(.systemGray))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Article turn
