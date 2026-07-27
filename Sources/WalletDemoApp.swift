@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension Notification.Name {
+    static let showSiri = Notification.Name("ShowSiri")
+}
+
 @main
 struct WalletDemoApp: App {
     enum Screen { case messages, siri }
@@ -24,6 +28,9 @@ struct WalletDemoApp: App {
                 }
             }
             .transition(.opacity)
+            .onReceive(NotificationCenter.default.publisher(for: .showSiri)) { _ in
+                withAnimation(.easeInOut(duration: 0.35)) { screen = .siri }
+            }
         }
     }
 }

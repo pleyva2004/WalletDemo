@@ -16,9 +16,27 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+      - path: demo-fixtures.json
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pablo.WalletDemo
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"   # iPhone + iPad
+    scheme:
+      testTargets:
+        - WalletDemoTests
+      gatherCoverageData: false
+  WalletDemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: WalletDemo
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.pablo.WalletDemoTests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WalletDemo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WalletDemo"
+        BUNDLE_LOADER: "$(TEST_HOST)"

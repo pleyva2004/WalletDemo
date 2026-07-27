@@ -1,0 +1,21 @@
+{
+  "ticket": {
+    "ticketId": "tkt_demo_001",
+    "eventName": "Coldplay: Music of the Spheres World Tour",
+    "eventDate": "2026-08-15T19:30:00-07:00",
+    "venue": "Levi's Stadium, Santa Clara, CA",
+    "seat": "Section 133, Row 18, Seat 12",
+    "barcodeRef": "TM-9F3A2C7B10E4",
+    "transferable": true
+  },
+  "comps": [
+    { "price": 138.00, "soldAt": "2026-07-08T13:12:00-07:00" },
+    { "price": 142.50, "soldAt": "2026-07-12T18:40:00-07:00" },
+    { "price": 145.00, "soldAt": "2026-07-15T20:05:00-07:00" },
+    { "price": 146.00, "soldAt": "2026-07-18T11:27:00-07:00" },
+    { "price": 149.00, "soldAt": "2026-07-21T09:03:00-07:00" },
+    { "price": 150.00, "soldAt": "2026-07-24T17:55:00-07:00" }
+  ],
+  "friend": { "name": "Sam Rivera", "phone": "+15555550123" },
+  "platforms": ["ticketmaster", "stubhub", "vividseats"]
+}
