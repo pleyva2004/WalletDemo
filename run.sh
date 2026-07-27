@@ -11,11 +11,23 @@ DERIVED="$PROJECT_DIR/build"
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/$SCHEME.app"
 SHOT="$PROJECT_DIR/$SCHEME-screenshot.png"
 
-# Choose a simulator: arg 1, else iPhone 17 Pro, else first available iPhone.
-DEVICE="${1:-iPhone 17 Pro}"
-if ! xcrun simctl list devices available | grep -q "$DEVICE ("; then
-  alt="$(xcrun simctl list devices available | grep -oE 'iPhone [^(]*' | head -1 | sed 's/ *$//')"
-  [ -n "$alt" ] && DEVICE="$alt"
+# Choose a simulator: resolve by name to a UDID on the latest available runtime.
+DEVICE_NAME="${1:-iPhone 17 Pro}"
+DEVICE="$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+hits=[(rt,dev['udid']) for rt,devs in d['devices'].items() for dev in devs if dev['name']=='$DEVICE_NAME' and dev['isAvailable']]
+hits.sort(reverse=True)
+print(hits[0][1] if hits else '')
+" 2>/dev/null)"
+if [ -z "$DEVICE" ]; then
+  DEVICE="$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+hits=[(rt,dev['udid'],dev['name']) for rt,devs in d['devices'].items() for dev in devs if 'iPhone' in dev['name'] and dev['isAvailable']]
+hits.sort(reverse=True)
+print(hits[0][1] if hits else '')
+" 2>/dev/null)"
 fi
 
 echo ">> Regenerating project from project.yml (XcodeGen)"
