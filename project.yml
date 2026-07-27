@@ -17,11 +17,15 @@ targets:
       - path: Sources
       - path: Resources
       - path: demo-fixtures.json
+    info:
+      path: WalletDemo-Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true   # plain HTTP to 127.0.0.1 / LAN mock server (P2)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pablo.WalletDemo
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"   # iPhone + iPad
     scheme:
       testTargets:

@@ -8,11 +8,13 @@ import SwiftUI
 
 struct SiriChatView: View {
     let onBack: () -> Void
+    var onListForResale: () -> Void = {}
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 article
+                listCTA
                 userBubble
                 peek
                 Color.clear.frame(height: 32)
@@ -67,6 +69,23 @@ struct SiriChatView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
+    }
+
+    // Plan → commerce handoff CTA (P2): fires listing creation, then the tracking screen.
+    private var listCTA: some View {
+        Button(action: onListForResale) {
+            HStack(spacing: 8) {
+                Image(systemName: "tag.fill")
+                Text("List my ticket for resale").fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .foregroundStyle(.white)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.blue))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
     }
 
     private func bullet(_ text: String) -> some View {

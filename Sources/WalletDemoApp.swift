@@ -6,12 +6,15 @@ extension Notification.Name {
 
 @main
 struct WalletDemoApp: App {
-    enum Screen { case messages, siri }
+    enum Screen { case messages, siri, tracking }
 
     // `-FlowStep siri` jumps straight to the Siri chat mock (for screenshots);
     // default is the Messages thread.
     @State private var screen: Screen =
         UserDefaults.standard.string(forKey: "FlowStep") == "siri" ? .siri : .messages
+
+    // Canonical demo order; updated with the POST /listings response when a listing is created.
+    @State private var trackedOrderId = "ord_demo_001"
 
     var body: some Scene {
         WindowGroup {
@@ -24,7 +27,22 @@ struct WalletDemoApp: App {
                 case .siri:
                     SiriChatView(onBack: {
                         withAnimation(.easeInOut(duration: 0.35)) { screen = .messages }
+                    }, onListForResale: {
+                        // Plan → commerce handoff (C4): create the listing, then track the order.
+                        Task { @MainActor in
+                            let req = ListingRequest.from(plan: demoSellPlan,
+                                                          ticketId: DemoFixtures.shared.ticket.ticketId)
+                            if let resp = try? await UCPClient().createListing(req) {
+                                trackedOrderId = resp.orderId
+                            }
+                            withAnimation(.easeInOut(duration: 0.35)) { screen = .tracking }
+                        }
                     })
+                case .tracking:
+                    OrderTrackingView(
+                        tracker: OrderTracker(orderId: trackedOrderId),
+                        onBack: { withAnimation(.easeInOut(duration: 0.35)) { screen = .siri } }
+                    )
                 }
             }
             .transition(.opacity)
