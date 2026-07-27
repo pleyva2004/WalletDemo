@@ -9,6 +9,8 @@ from typing import Any, Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from server.apns import send_or_log as _apns_send_or_log
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -241,6 +243,7 @@ async def simulate_buyer():
         raise HTTPException(status_code=409, detail=f"Cannot simulate-buyer from state '{order['state'] if order else 'none'}'")
     order["state"] = "buyerCommitted"
     order["updatedAt"] = _now()
+    _apns_send_or_log(order["orderId"])
     return order
 
 

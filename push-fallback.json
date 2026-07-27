@@ -1,0 +1,12 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Buyer ready",
+      "body": "Your ticket has a committed buyer — authorize the transfer."
+    },
+    "sound": "default"
+  },
+  "type": "buyer_committed",
+  "orderId": "ord_demo_001",
+  "deepLink": "resaledemo://order/ord_demo_001/transfer"
+}

@@ -45,7 +45,7 @@ cat <<'CHECK'
          --data-urlencode "code_challenge_method=S256" \
          -w "\nHTTP %{http_code}\n"
 
-   Expected: HTTP 302 (redirect to resaledemo://oauth?code=…).
+   Expected: HTTP 200 — branded consent HTML that JS-redirects (~1s) to resaledemo://oauth?code=…
    If the server is not running: ./scripts/p2-verify.sh --server
 
 2. URL SCHEME REGISTERED
@@ -109,7 +109,7 @@ STEP 1 — Start the mock API server (separate terminal, repo root)
     ./scripts/p2-verify.sh --server
 
     The server provides both the OAuth authorize and token endpoints:
-        GET  /oauth/authorize  → 302 to resaledemo://oauth?code=…
+        GET  /oauth/authorize  → 200 HTML, JS-redirects to resaledemo://oauth?code=…
         POST /oauth/token      → { "access_token": "…", … }
         POST /link             → records linked state server-side
 
@@ -155,8 +155,8 @@ STEP 4 — Trigger the ASWebAuthenticationSession sheet
       • The sheet loads the marketplace consent page served by the
         mock server at:
             http://127.0.0.1:8000/oauth/authorize?…
-      • After ~1 second the server auto-approves the consent and
-        issues a 302 redirect to:
+      • After ~1 second the branded consent page auto-approves via an
+        embedded JS redirect (window.location) to:
             resaledemo://oauth?code=<authorization_code>
       • The OS intercepts the redirect scheme (resaledemo://), dismisses
         the sheet automatically, and hands the code back to the app.
@@ -169,7 +169,7 @@ STEP 4 — Trigger the ASWebAuthenticationSession sheet
     If the sheet appears but does not auto-approve:
       • Confirm the mock server's /oauth/authorize handler issues the
         redirect without requiring manual interaction.
-      • The server log should show: GET /oauth/authorize 302
+      • The server log should show: GET /oauth/authorize 200
 
 --------------------------------------------------------------
 
@@ -195,7 +195,7 @@ STEP 5 — Confirm code exchange, Keychain write, and linked indicator
         flips to a linked/checkmark state.
 
     EXPECTED in the server log (watch the terminal from Step 1):
-        GET  /oauth/authorize  302
+        GET  /oauth/authorize  200
         POST /oauth/token      200
         POST /link             200
 

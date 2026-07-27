@@ -6,7 +6,7 @@ extension Notification.Name {
 
 @main
 struct WalletDemoApp: App {
-    enum Screen { case messages, siri, tracking }
+    enum Screen { case messages, siri, tracking, transfer }
 
     // `-FlowStep siri` jumps straight to the Siri chat mock (for screenshots);
     // default is the Messages thread.
@@ -43,11 +43,35 @@ struct WalletDemoApp: App {
                         tracker: OrderTracker(orderId: trackedOrderId),
                         onBack: { withAnimation(.easeInOut(duration: 0.35)) { screen = .siri } }
                     )
+                case .transfer:
+                    TransferView(
+                        orderId: trackedOrderId,
+                        onDone: { withAnimation(.easeInOut(duration: 0.35)) { screen = .tracking } }
+                    )
                 }
             }
             .transition(.opacity)
             .onReceive(NotificationCenter.default.publisher(for: .showSiri)) { _ in
                 withAnimation(.easeInOut(duration: 0.35)) { screen = .siri }
+            }
+            .onOpenURL { url in handleDeepLink(url) }
+        }
+    }
+
+    // C6 deep link: resaledemo://order/{id}/transfer → transfer screen if state ≥ buyerCommitted, else tracking.
+    private func handleDeepLink(_ url: URL) {
+        guard let id = DeepLinkRouter.orderId(from: url) else { return }
+        Task { @MainActor in
+            let order = try? await UCPClient().getOrder(id)   // best-effort state for the precondition
+            switch DeepLinkRouter.route(for: url, orderState: { _ in order?.state }) {
+            case .transfer(let orderId):
+                trackedOrderId = orderId
+                withAnimation(.easeInOut(duration: 0.35)) { screen = .transfer }
+            case .tracking(let orderId):
+                trackedOrderId = orderId
+                withAnimation(.easeInOut(duration: 0.35)) { screen = .tracking }
+            case .ignore:
+                break
             }
         }
     }
