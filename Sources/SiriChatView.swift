@@ -13,6 +13,7 @@ struct SiriChatView: View {
     @State private var messages: [ChatTurn]
     @State private var draft: String = ""
     @State private var showPeek: Bool
+    @State private var sourcesSheet: SourceList?
     @FocusState private var fieldFocused: Bool
 
     // fresh = true starts an empty "new chat"; false resumes the seeded resale conversation.
@@ -43,6 +44,41 @@ struct SiriChatView: View {
         .background(Color(.systemBackground).ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
+        .overlay { sourcesOverlay }
+    }
+
+    // MARK: Sources panel (bottom-pinned container)
+
+    // A custom bottom sheet: a full-screen dimming scrim (tap to dismiss) plus a panel
+    // pinned flush to the bottom edge, sized to 37% of the screen with only its top corners
+    // rounded. Replaces .sheet so the panel can span to the bottom (iOS 26 partial sheets float).
+    @ViewBuilder
+    private var sourcesOverlay: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if let list = sourcesSheet {
+                    Color.black.opacity(0.35)
+                        .onTapGesture { dismissSources() }
+                        .transition(.opacity)
+                    SourcesSheetGlass(urls: list.urls, onClose: dismissSources)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: geo.size.height * 0.37)
+                        .glassEffect(.regular, in: panelShape)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(sourcesSheet != nil) // let touches pass through when hidden
+    }
+
+    private var panelShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous)
+    }
+
+    private func dismissSources() {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { sourcesSheet = nil }
     }
 
     // MARK: Turn dispatch
@@ -107,7 +143,7 @@ struct SiriChatView: View {
                 }
             }
 
-            citationChip(citations: citations, turnID: turnID).padding(.top, 4)
+            citationChip(citations: citations).padding(.top, 4)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
@@ -124,11 +160,12 @@ struct SiriChatView: View {
         }
     }
 
-    // ponytail: citation chip is per-turn so every article's chip fires its own append
-    private func citationChip(citations: [String], turnID: UUID) -> some View {
+    // Tapping opens the sources in a bottom sheet — the chat flow is left untouched.
+    private func citationChip(citations: [String]) -> some View {
         Button {
-            appendTurn(.userBubble("Show sources"))
-            appendTurn(sourcesAnswer(for: citations))
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
+                sourcesSheet = SourceList(urls: citations.isEmpty ? defaultCitations : citations)
+            }
         } label: {
             HStack(spacing: 6) {
                 Text(citations.first ?? "fifa.com").font(.footnote).foregroundStyle(.secondary)
@@ -245,152 +282,15 @@ struct SiriChatView: View {
     private func appendTurn(_ kind: ChatTurn.Kind) {
         messages.append(ChatTurn(kind: kind))
     }
-
-    private func sourcesAnswer(for citations: [String]) -> ChatTurn.Kind {
-        let urls = citations.isEmpty ? defaultCitations : citations
-        let lines = urls.map { url in ArticleBlock.bullet("↗ \(url)") }
-        return .assistantArticle(
-            title: "Sources",
-            body: [.paragraph("Here are the references behind this answer:")] + lines,
-            citations: ["fifa.com"]
-        )
-    }
 }
 
-// MARK: - Match helper (file-private)
+// MARK: - Sources sheet state (file-private)
+//
+// SourcesSheet itself lives in SourcesSheet.swift; this is just the Identifiable
+// item that drives .sheet(item:).
 
-private func bestMatch(for prompt: String) -> ChatTurn.Kind {
-    let lower = prompt.lowercased()
-    if let entry = cannedAnswers.first(where: { lower.contains($0.match) }) {
-        return .assistantArticle(title: entry.title, body: entry.body, citations: entry.citations)
-    }
-    return .assistantArticle(
-        title: "Hmm, not sure about that one",
-        body: [
-            .paragraph("I don't have a canned answer for that yet — try one of the suggestions from the + menu."),
-        ],
-        citations: ["fifa.com"]
-    )
-}
-
-// MARK: - Seed
-
-private let seedMessages: [ChatTurn] = [
-    ChatTurn(kind: .assistantArticle(
-        title: "Reselling your\nWorld Cup ticket",
-        body: [
-            .paragraph("The FIFA Resale Marketplace lets registered ticket holders resell face-value tickets to verified buyers. If you can't make the match, this is the safest path:"),
-            .bullet("List your ticket in the FIFA Ticketing app"),
-            .bullet("Set a price at or below the original face value"),
-            .bullet("Transfer completes 1:1 to the verified buyer"),
-            .bullet("Payout arrives 5–7 days after the match"),
-            .paragraph("Once resold, your original ticket is revoked and a new digital ticket is issued to the buyer — no meetups, no PDFs."),
-        ],
-        citations: defaultCitations
-    )),
-    ChatTurn(kind: .userBubble("How do I resell my\nWorld Cup ticket?")),
-]
-
-private let defaultCitations = [
-    "fifa.com/tickets/resale",
-    "fifa.com/tickets/faq",
-    "fifa.com/support",
-    "fifa.com/marketplace/terms",
-    "fifa.com/refunds",
-]
-
-// MARK: - Canned prompts (shown in the + Menu)
-
-private let micPrompt = "Can I get a refund instead?"
-private let peekPrompt = "Resale requires an active FIFA ID — walk me through it"
-
-private let cannedPrompts: [String] = [
-    micPrompt,
-    "What if the buyer is a scalper?",
-    "How long does payout take?",
-    "Is transfer safer than resale?",
-]
-
-// MARK: - Canned answers table
-
-// ponytail: match on first substring hit, lowercase. Add entries here to extend.
-private let cannedAnswers: [(match: String, title: String, body: [ArticleBlock], citations: [String])] = [
-    (
-        match: "refund",
-        title: "Refunds vs. resale",
-        body: [
-            .paragraph("FIFA's standard policy does not offer cash refunds for valid tickets — resale through the official marketplace is the supported alternative."),
-            .paragraph("Exceptions apply in limited cases:"),
-            .bullet("Match cancelled with no reschedule → full refund automatically"),
-            .bullet("Double-charge or billing error → contact FIFA support within 14 days"),
-            .bullet("Medical emergency → submit documentation to fifa.com/support"),
-            .paragraph("Outside those cases, listing on the resale marketplace is the fastest path to recovering your cost."),
-        ],
-        citations: ["fifa.com/refunds", "fifa.com/support", "fifa.com/tickets/faq"]
-    ),
-    (
-        match: "scalper",
-        title: "Verified buyers only",
-        body: [
-            .paragraph("FIFA's Resale Marketplace is identity-verified: every buyer must have a confirmed FIFA ID and a real-name match. Scalping is structurally blocked."),
-            .bullet("Buyers link a government-issued ID before any purchase"),
-            .bullet("Ticket is non-transferable after the new issuance — re-reselling is disabled"),
-            .bullet("Suspicious accounts are flagged and banned automatically"),
-            .paragraph("If you receive a suspicious offer outside the official app, report it at fifa.com/support — do not accept payment outside the platform."),
-        ],
-        citations: ["fifa.com/marketplace/terms", "fifa.com/tickets/faq"]
-    ),
-    (
-        match: "payout",
-        title: "Payout timing",
-        body: [
-            .paragraph("Funds are released after the match is played, not at the moment of transfer."),
-            .bullet("Transfer confirmed → funds held in escrow"),
-            .bullet("Match kickoff + 24 hours → escrow released"),
-            .bullet("5–7 business days → payment arrives in your linked account"),
-            .paragraph("Bank processing times vary. FIFA pays via the payment method on file in your FIFA Ticketing account."),
-        ],
-        citations: ["fifa.com/tickets/resale", "fifa.com/tickets/faq"]
-    ),
-    (
-        match: "transfer",
-        title: "Transfer vs. resale",
-        body: [
-            .paragraph("Transfer and resale are two distinct flows in the FIFA Ticketing app:"),
-            .bullet("Transfer: gift the ticket for free to any FIFA ID holder — fastest, no payment involved"),
-            .bullet("Resale: list at face value or below through the marketplace — you get paid"),
-            .paragraph("If you trust the recipient and don't need the money back, a direct transfer is simpler and clears instantly. Resale is better when you want to recoup the cost."),
-        ],
-        citations: ["fifa.com/tickets/resale", "fifa.com/tickets/faq"]
-    ),
-    (
-        match: "walk me through",
-        title: "Setting up your FIFA ID for resale",
-        body: [
-            .paragraph("An active FIFA ID is required before you can list or transfer a ticket. It takes about five minutes to verify."),
-            .bullet("Go to fifa.com and sign in or create a free account"),
-            .bullet("Navigate to My Profile → Verify Identity"),
-            .bullet("Upload a government-issued ID (passport or national ID)"),
-            .bullet("Verification usually completes within 1–2 hours"),
-            .paragraph("Once verified, your FIFA ID is linked to every ticket in your account and you can proceed with the resale listing."),
-        ],
-        citations: ["fifa.com/tickets/resale", "fifa.com/support"]
-    ),
-]
-
-// MARK: - Data types (file-private)
-
-struct ChatTurn: Identifiable {
+private struct SourceList: Identifiable {
     let id = UUID()
-    let kind: Kind
-
-    enum Kind {
-        case userBubble(String)
-        case assistantArticle(title: String, body: [ArticleBlock], citations: [String])
-    }
+    let urls: [String]
 }
 
-enum ArticleBlock: Hashable {
-    case paragraph(String)
-    case bullet(String)
-}
