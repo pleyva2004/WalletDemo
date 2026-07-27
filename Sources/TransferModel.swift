@@ -20,15 +20,18 @@ final class TransferModel: ObservableObject {
     private let gate: BiometricGate
     private let client: UCPClient
     private let tracker: OrderTracker?
+    private let passLibrary: PassLibrary
 
     init(orderId: String,
          gate: BiometricGate = LABiometricGate(),
          client: UCPClient = UCPClient(),
-         tracker: OrderTracker? = nil) {
+         tracker: OrderTracker? = nil,
+         passLibrary: PassLibrary = WalletPassLibrary()) {
         self.orderId = orderId
         self.gate = gate
         self.client = client
         self.tracker = tracker
+        self.passLibrary = passLibrary
     }
 
     /// C1: buyerCommitted → (Face ID) → transferPending (app-local) → POST /transfer → transferred.
@@ -45,8 +48,14 @@ final class TransferModel: ObservableObject {
 
         do {
             let order = try await client.transfer(orderId: orderId)   // POST /orders/{id}/transfer
-            phase = (order.state == .transferred) ? .transferred
-                                                  : .failed("Unexpected state: \(order.state.rawValue)")
+            if order.state == .transferred {
+                if let variant = PassSwap.variant(from: .transferPending, to: .transferred) {
+                    passLibrary.swap(to: variant)                     // swap point 2 (C7)
+                }
+                phase = .transferred
+            } else {
+                phase = .failed("Unexpected state: \(order.state.rawValue)")
+            }
         } catch {
             phase = .failed(message(for: error))   // 4xx/5xx → stays, no transferred
         }

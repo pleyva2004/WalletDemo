@@ -17,6 +17,9 @@ targets:
       - path: Sources
       - path: Resources
       - path: demo-fixtures.json
+      - path: passes/ticket-owned.pkpass
+      - path: passes/ticket-listed.pkpass
+      - path: passes/ticket-transferred.pkpass
     info:
       path: WalletDemo-Info.plist
       properties:

@@ -32,5 +32,6 @@ __pycache__/
 .venv/
 venv/
 
-# Generated Wallet pass bundles (recreate with scripts/make_passes.py)
-passes/
+# Generated Wallet pass bundles: ignore the intermediate .pass dirs; the built .pkpass
+# are tracked (bundled as app resources; recreate with scripts/make_passes.py).
+passes/*.pass/

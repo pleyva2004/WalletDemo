@@ -28,12 +28,11 @@ struct WalletDemoApp: App {
                     SiriChatView(onBack: {
                         withAnimation(.easeInOut(duration: 0.35)) { screen = .messages }
                     }, onListForResale: { plan in
-                        // C4 handoff: the generated (or fallback) SellPlan is the only surface into P2.
+                        // C4 handoff → create listing → swap Wallet owned→listed (swap point 1).
                         Task { @MainActor in
-                            let req = ListingRequest.from(plan: plan,
-                                                          ticketId: DemoFixtures.shared.ticket.ticketId)
-                            if let resp = try? await UCPClient().createListing(req) {
-                                trackedOrderId = resp.orderId
+                            if let orderId = await ListingService.createAndSwap(
+                                plan: plan, ticketId: DemoFixtures.shared.ticket.ticketId) {
+                                trackedOrderId = orderId
                             }
                             withAnimation(.easeInOut(duration: 0.35)) { screen = .tracking }
                         }
@@ -46,6 +45,7 @@ struct WalletDemoApp: App {
                 case .transfer:
                     TransferView(
                         orderId: trackedOrderId,
+                        onSendUpdate: { AppComposeRouter.presentUpdate() },
                         onDone: { withAnimation(.easeInOut(duration: 0.35)) { screen = .tracking } }
                     )
                 }
@@ -53,6 +53,9 @@ struct WalletDemoApp: App {
             .transition(.opacity)
             .onReceive(NotificationCenter.default.publisher(for: .showSiri)) { _ in
                 withAnimation(.easeInOut(duration: 0.35)) { screen = .siri }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .presentUpdateCompose)) { _ in
+                AppComposeRouter.presentUpdate()   // SendUpdateIntent → same compose path
             }
             .onOpenURL { url in handleDeepLink(url) }
         }

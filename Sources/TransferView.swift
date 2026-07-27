@@ -5,15 +5,18 @@ import SwiftUI
 struct TransferView: View {
     @StateObject private var tracker: OrderTracker
     @StateObject private var model: TransferModel
+    private let onSendUpdate: () -> Void
     private let onDone: () -> Void
 
     init(orderId: String,
          gate: BiometricGate = LABiometricGate(),
          client: UCPClient = UCPClient(),
+         onSendUpdate: @escaping () -> Void = {},
          onDone: @escaping () -> Void) {
         let t = OrderTracker(client: client, orderId: orderId)
         _tracker = StateObject(wrappedValue: t)
         _model = StateObject(wrappedValue: TransferModel(orderId: orderId, gate: gate, client: client, tracker: t))
+        self.onSendUpdate = onSendUpdate
         self.onDone = onDone
     }
 
@@ -73,9 +76,13 @@ struct TransferView: View {
         case .transferPending:
             progress("Transferring…")
         case .transferred:
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 Label("Transferred", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
-                Button("Done", action: onDone).buttonStyle(.borderedProminent)
+                Button(action: onSendUpdate) {
+                    Label("Send update to \(DemoFixtures.shared.friend.name)", systemImage: "message.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Done", action: onDone).buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity)
         case .failed(let message):
