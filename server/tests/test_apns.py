@@ -122,11 +122,13 @@ def test_send_or_log_log_only_no_fabricated_jwt(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_simulate_buyer_returns_200_and_buyer_committed(client):
+    client.post("/listings", json={}, headers={"Authorization": "Bearer demo-mock-token"})
     r = client.post("/admin/simulate-buyer")
     assert r.status_code == 200
     assert r.json()["state"] == "buyerCommitted"
 
 
 def test_simulate_buyer_idempotency_409_on_second_call(client):
+    client.post("/listings", json={}, headers={"Authorization": "Bearer demo-mock-token"})
     client.post("/admin/simulate-buyer")
     assert client.post("/admin/simulate-buyer").status_code == 409

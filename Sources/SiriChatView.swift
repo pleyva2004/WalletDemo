@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Mock Siri chat screen (iOS 26 style)
 //
-// Static answer card for "How do I resell my World Cup ticket?" — serif title, article
+// Static answer card for reselling the fixture event ticket — serif title, article
 // body with bullets, citation chip, user bubble, and a Liquid Glass "Ask Siri" input
 // pill that content scrolls behind. Not a real Siri UI; no input wired.
 
@@ -69,18 +69,18 @@ struct SiriChatView: View {
 
     private var article: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Reselling your\nWorld Cup ticket")
+            Text("Reselling your ticket")
                 .font(.system(.largeTitle, design: .serif).weight(.bold))
                 .padding(.top, 22)
 
-            Text("The FIFA Resale Marketplace lets registered ticket holders resell face-value tickets to verified buyers. If you can't make the match, this is the safest path:")
+            Text("The resale marketplace lets registered ticket holders resell face-value tickets to verified buyers. If you can't make \(DemoFixtures.shared.ticket.eventName), this is the safest path:")
                 .font(.body)
 
             VStack(alignment: .leading, spacing: 8) {
-                bullet("List your ticket in the FIFA Ticketing app")
+                bullet("List your ticket on \(DemoFixtures.shared.platforms.first?.capitalized ?? "the marketplace")")
                 bullet("Set a price at or below the original face value")
                 bullet("Transfer completes 1:1 to the verified buyer")
-                bullet("Payout arrives 5–7 days after the match")
+                bullet("Payout arrives 5–7 days after the event")
             }
 
             Text("Once resold, your original ticket is revoked and a new digital ticket is issued to the buyer — no meetups, no PDFs.")
@@ -125,7 +125,7 @@ struct SiriChatView: View {
 
     private var citation: some View {
         HStack(spacing: 6) {
-            Text("fifa.com").font(.footnote).foregroundStyle(.secondary)
+            Text("\(DemoFixtures.shared.platforms.first ?? "marketplace").com").font(.footnote).foregroundStyle(.secondary)
             Text("+4").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(Color(.systemGray5)))
@@ -139,7 +139,7 @@ struct SiriChatView: View {
     private var userBubble: some View {
         HStack {
             Spacer(minLength: 60)
-            Text("How do I resell my\nWorld Cup ticket?")
+            Text("How do I resell my ticket?")
                 .font(.body)
                 .foregroundStyle(Color(.label))
                 .padding(.horizontal, 14).padding(.vertical, 9)
@@ -152,7 +152,7 @@ struct SiriChatView: View {
 
     // ponytail: one-line peek at the "next" Siri answer scrolling under the input pill
     private var peek: some View {
-        Text("Resale requires an active FIFA ID and typically clears in ~48 hours…")
+        Text("Resale requires an active account and typically clears in ~48 hours…")
             .font(.body).foregroundStyle(.secondary)
             .lineLimit(1)
             .padding(.horizontal, 20)

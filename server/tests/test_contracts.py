@@ -77,6 +77,9 @@ def test_listings_no_auth_401(client):
 
 
 def test_get_order_with_token(client):
+    # Fresh state: 404 until listing created; then full order shape.
+    assert client.get("/orders/ord_demo_001", headers=AUTH).status_code == 404
+    client.post("/listings", json={"ticketId": "tkt_demo_001", "platform": "stubhub", "price": 145.0}, headers=AUTH)
     r = client.get("/orders/ord_demo_001", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
@@ -89,12 +92,18 @@ def test_get_order_unknown_404(client):
     assert client.get("/orders/ord_nope", headers=AUTH).status_code == 404
 
 
+def test_fresh_state_order_is_404(client):
+    # Fresh state = no order until POST /listings creates it.
+    assert client.get("/orders/ord_demo_001", headers=AUTH).status_code == 404
+
+
 def test_get_order_no_auth_401(client):
     assert client.get("/orders/ord_demo_001").status_code == 401
 
 
 def test_transfer_with_token(client):
-    # Arrange: simulate-buyer to reach buyerCommitted
+    # Arrange: create listing, then simulate-buyer to reach buyerCommitted
+    client.post("/listings", json={}, headers=AUTH)
     client.post("/admin/simulate-buyer")
     r = client.post("/orders/ord_demo_001/transfer", headers=AUTH)
     assert r.status_code == 200
@@ -106,6 +115,7 @@ def test_transfer_no_auth_401(client):
 
 
 def test_simulate_buyer_open(client):
+    client.post("/listings", json={}, headers=AUTH)
     r = client.post("/admin/simulate-buyer")
     assert r.status_code == 200
     assert r.json()["state"] == "buyerCommitted"
@@ -113,6 +123,7 @@ def test_simulate_buyer_open(client):
 
 def test_simulate_settlement_open(client):
     # Arrange: listed → buyerCommitted → transferred
+    client.post("/listings", json={}, headers=AUTH)
     client.post("/admin/simulate-buyer")
     client.post("/orders/ord_demo_001/transfer", headers=AUTH)
     r = client.post("/admin/simulate-settlement")

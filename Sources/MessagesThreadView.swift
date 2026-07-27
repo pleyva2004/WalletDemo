@@ -1,8 +1,8 @@
 import SwiftUI
 
-// MARK: - Mock iMessage thread for the World Cup ticket
+// MARK: - Mock iMessage thread for the fixture event ticket
 //
-// A scripted conversation in which the user shares the match ticket. Styled like iMessage
+// A scripted conversation in which the user shares the event ticket. Styled like iMessage
 // (gray received bubbles, blue sent bubbles, tails, header, input bar). The Siri-glow
 // received bubble surfaces an "Ask Siri" action that opens the mock Siri chat screen.
 
@@ -15,7 +15,8 @@ struct MessagesThreadView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ContactHeader(name: "Sam Rivera", initials: "SR")
+            ContactHeader(name: DemoFixtures.shared.friend.name,
+                          initials: String(DemoFixtures.shared.friend.name.split(separator: " ").compactMap(\.first).prefix(2)))
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("iMessage • Yesterday 8:42 PM")
@@ -45,7 +46,7 @@ struct MessagesThreadView: View {
     // The scripted thread. `tail` marks the last bubble of each consecutive run.
     private var script: [Message] {
         [
-            .init(.received, "Hey… I'm so sorry but I can't make the match tomorrow 😞", tail: true),
+            .init(.received, "Hey… I'm so sorry but I can't make \(DemoFixtures.shared.ticket.eventName) anymore 😞", tail: true),
             .init(.sent, "wait, are you sure?", tail: true),
             .init(.received, "Unfortunately yes — you should try reselling it.", tail: true, siri: true),
         ]

@@ -58,6 +58,9 @@ struct WalletDemoApp: App {
                 AppComposeRouter.presentUpdate()   // SendUpdateIntent → same compose path
             }
             .onOpenURL { url in handleDeepLink(url) }
+            #if DEBUG
+            .overlay(alignment: .bottom) { debugBar }
+            #endif
         }
     }
 
@@ -78,4 +81,21 @@ struct WalletDemoApp: App {
             }
         }
     }
+
+    #if DEBUG
+    // Debug-build-only demo controls (reset to step 0; push-flake-insurance transfer trigger).
+    @ViewBuilder private var debugBar: some View {
+        HStack(spacing: 10) {
+            Button("Reset") {
+                DebugActions.resetDemo()
+                withAnimation(.easeInOut(duration: 0.35)) { screen = .messages }
+            }
+            Button("Trigger transfer") { handleDeepLink(DebugActions.transferDeepLink) }
+        }
+        .font(.caption2.weight(.semibold))
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .padding(.bottom, 4)
+    }
+    #endif
 }

@@ -33,20 +33,14 @@ def _now() -> str:
 
 
 def reset_state() -> None:
-    """(Re)seed in-memory state from fixtures. Called at boot and by tests."""
+    """(Re)seed in-memory state from fixtures. Called at boot and by tests.
+
+    Fresh state = no order; POST /listings creates it (demo reset = server restart reseeds from fixtures).
+    """
     orders.clear()
     issued_tokens.clear()
     _auth_codes.clear()
     linked_tokens.clear()
-    orders["ord_demo_001"] = {
-        "orderId": "ord_demo_001",
-        "listingId": "lst_demo_001",
-        "ticketId": fixtures["ticket"]["ticketId"],
-        "state": "listed",
-        "platform": "stubhub",
-        "price": 145.00,
-        "updatedAt": _now(),
-    }
 
 
 reset_state()

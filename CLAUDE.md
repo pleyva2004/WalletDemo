@@ -7,7 +7,7 @@
 
 ## Hard constraints
 - iOS deployment target 26.x. No iOS 27 beta APIs anywhere in the codebase.
-- Allowed frameworks: FoundationModels, AppIntents, PassKit, LocalAuthentication, AuthenticationServices, MessageUI, SwiftUI, CryptoKit (SHA-256 for PKCE S256, added P4). Server: Python 3.12, FastAPI, uvicorn on port 8000.
+- Allowed frameworks: FoundationModels, AppIntents, PassKit, LocalAuthentication, AuthenticationServices, MessageUI, SwiftUI, CryptoKit (SHA-256 for PKCE S256, added P4). Server: Python 3.12+ (3.14 runs the suite green; no version-specific syntax), FastAPI, uvicorn on port 8000.
 - Do not restyle, rename, or restructure the existing SwiftUI screens — wire new logic into them with minimal diffs.
 - `demo-fixtures.json` at repo root is the only home for demo data (contract C8). Never hardcode event, friend, price, or platform values anywhere else, including tests.
 

@@ -94,8 +94,9 @@ def test_full_pkce_exchange_then_bearer_route(client):
     assert "access_token" in body
     assert body["token_type"] == "Bearer"
 
-    # Step 3: returned token authorizes a bearer route
+    # Step 3: returned token authorizes a bearer route (create listing first)
     token = body["access_token"]
+    client.post("/listings", json={}, headers={"Authorization": f"Bearer {token}"})
     r3 = client.get("/orders/ord_demo_001", headers={"Authorization": f"Bearer {token}"})
     assert r3.status_code == 200
 
@@ -161,6 +162,7 @@ def test_redirect_uri_mismatch_returns_400(client):
 # ---------------------------------------------------------------------------
 
 def test_demo_mock_token_still_authorizes(client):
+    client.post("/listings", json={}, headers={"Authorization": "Bearer demo-mock-token"})
     r = client.get("/orders/ord_demo_001", headers={"Authorization": "Bearer demo-mock-token"})
     assert r.status_code == 200
 
