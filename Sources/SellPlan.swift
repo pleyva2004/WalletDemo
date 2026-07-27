@@ -1,28 +1,32 @@
 import Foundation
+import FoundationModels
 
 // MARK: - C4 SellPlan (planner → commerce handoff)
 //
-// Plain structs in P2. In P3 these become `@Generable` (FoundationModels) and the
-// values below are produced by the planning session instead of the constant.
+// The @Generable structs the Foundation Models session produces. Verbatim from C4.
 
+@Generable
 struct SellPlan {
+    @Guide(description: "Low end of suggested resale price, USD")
     var priceLow: Double
+    @Guide(description: "High end of suggested resale price, USD")
     var priceHigh: Double
     var platforms: [PlatformPick]   // ranked
     var rationale: String
     var listingCopy: String
 }
 
+@Generable
 struct PlatformPick {
-    var name: String                // must match a server platform id
+    var name: String                // must match a server platform id: "ticketmaster" | "stubhub" | "vividseats"
     var reason: String
 }
 
-/// Fixture-derived stand-in for the planner's output. Price range comes from the
-/// comps cluster and platforms from the fixtures (no hardcoded demo values, per C8).
-///
-/// replaced in P3 (C4): the Foundation Models session produces this SellPlan.
-let demoSellPlan: SellPlan = {
+/// Canned **fallback payload** — flows through the *same* plan card and the *same*
+/// C4 handoff when Apple Intelligence is unavailable or the `ForceCannedPlan` debug
+/// flag is set. It is NOT the plan source when the model is available (P3 generates
+/// that). Derived from fixtures — no hardcoded demo values (C8).
+let cannedFallbackPlan: SellPlan = {
     let f = DemoFixtures.shared
     let prices = f.comps.map(\.price).sorted()
     let low = prices.first ?? 0

@@ -8,12 +8,15 @@ import SwiftUI
 
 struct SiriChatView: View {
     let onBack: () -> Void
-    var onListForResale: () -> Void = {}
+    var onListForResale: (SellPlan) -> Void = { _ in }
+
+    @StateObject private var planner = PlannerModel()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 article
+                PlanCardView(planner: planner)
                 listCTA
                 userBubble
                 peek
@@ -23,6 +26,7 @@ struct SiriChatView: View {
         .background(Color(.systemBackground).ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
+        .task { await planner.generate() }
     }
 
     // MARK: Top bar (just the back button)
@@ -71,9 +75,11 @@ struct SiriChatView: View {
         .padding(.bottom, 20)
     }
 
-    // Plan → commerce handoff CTA (P2): fires listing creation, then the tracking screen.
+    // Plan → commerce handoff CTA: submits the generated (or fallback) SellPlan (C4).
     private var listCTA: some View {
-        Button(action: onListForResale) {
+        Button {
+            if let plan = planner.plan { onListForResale(plan) }
+        } label: {
             HStack(spacing: 8) {
                 Image(systemName: "tag.fill")
                 Text("List my ticket for resale").fontWeight(.semibold)
@@ -81,9 +87,11 @@ struct SiriChatView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .foregroundStyle(.white)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.blue))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(planner.plan == nil ? Color.gray : Color.blue))
         }
         .buttonStyle(.plain)
+        .disabled(planner.plan == nil)
         .padding(.horizontal, 20)
         .padding(.top, 4)
     }

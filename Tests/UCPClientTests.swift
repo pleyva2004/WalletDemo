@@ -50,7 +50,7 @@ final class UCPClientTests: XCTestCase {
         // Listing response carries only contract IDs + state — no demo data.
         StubURLProtocol.stub("POST", "/listings", status: 201,
             json: #"{"listingId":"lst_demo_001","orderId":"ord_demo_001","state":"listed"}"#)
-        let req = ListingRequest.from(plan: demoSellPlan, ticketId: DemoFixtures.shared.ticket.ticketId)
+        let req = ListingRequest.from(plan: cannedFallbackPlan, ticketId: DemoFixtures.shared.ticket.ticketId)
         let resp = try await stubbedClient().createListing(req)
         XCTAssertEqual(resp.orderId, "ord_demo_001")
         XCTAssertEqual(resp.state, .listed)

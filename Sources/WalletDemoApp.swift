@@ -27,10 +27,10 @@ struct WalletDemoApp: App {
                 case .siri:
                     SiriChatView(onBack: {
                         withAnimation(.easeInOut(duration: 0.35)) { screen = .messages }
-                    }, onListForResale: {
-                        // Plan → commerce handoff (C4): create the listing, then track the order.
+                    }, onListForResale: { plan in
+                        // C4 handoff: the generated (or fallback) SellPlan is the only surface into P2.
                         Task { @MainActor in
-                            let req = ListingRequest.from(plan: demoSellPlan,
+                            let req = ListingRequest.from(plan: plan,
                                                           ticketId: DemoFixtures.shared.ticket.ticketId)
                             if let resp = try? await UCPClient().createListing(req) {
                                 trackedOrderId = resp.orderId

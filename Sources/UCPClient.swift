@@ -96,11 +96,11 @@ enum UCPAuth {
 struct UCPClient {
     var baseURL: URL
     var session: URLSession
-    var tokenProvider: () -> String
+    var tokenProvider: @Sendable () -> String
 
     init(baseURL: URL = UCPConfig.baseURL,
          session: URLSession = .shared,
-         tokenProvider: @escaping () -> String = UCPAuth.bearerToken) {
+         tokenProvider: @escaping @Sendable () -> String = UCPAuth.bearerToken) {
         self.baseURL = baseURL
         self.session = session
         self.tokenProvider = tokenProvider
