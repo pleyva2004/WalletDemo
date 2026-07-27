@@ -11,6 +11,7 @@ struct SiriChatView: View {
     var onListForResale: (SellPlan) -> Void = { _ in }
 
     @StateObject private var planner = PlannerModel()
+    @StateObject private var linkFlow = LinkAccountFlow()
 
     var body: some View {
         ScrollView {
@@ -43,9 +44,25 @@ struct SiriChatView: View {
             .buttonStyle(.plain)
             .glassEffect(.regular, in: Circle())
             Spacer()
+            linkButton
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
+    }
+
+    // P4: minimal "Link marketplace account" entry point + linked-state indicator.
+    private var linkButton: some View {
+        Button { linkFlow.startLinking() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: linkFlow.isLinked ? "checkmark.seal.fill" : "person.crop.circle.badge.plus")
+                Text(linkFlow.isLinked ? "Linked" : "Link account")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(linkFlow.isLinked ? .green : .blue)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular, in: Capsule())
     }
 
     // MARK: Article body

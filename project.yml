@@ -23,6 +23,10 @@ targets:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true   # plain HTTP to 127.0.0.1 / LAN mock server (P2)
+        CFBundleURLTypes:                  # resaledemo:// OAuth redirect + deep link (P4/P5)
+          - CFBundleURLName: com.pablo.WalletDemo.oauth
+            CFBundleURLSchemes:
+              - resaledemo
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pablo.WalletDemo

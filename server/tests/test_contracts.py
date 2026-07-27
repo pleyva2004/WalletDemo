@@ -1,16 +1,36 @@
 """C2 contract tests — one test per API row."""
+import base64
+import hashlib
+import re
 
 AUTH = {"Authorization": "Bearer demo-mock-token"}
 _RESALE_STATES = {"owned", "planning", "listed", "buyerCommitted", "transferPending", "transferred", "settled"}
 
+# RFC 7636 Appendix B test vectors
+_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+
+def _authorize_params(redirect_uri="https://example.com/cb", state="xyz"):
+    return {
+        "response_type": "code",
+        "client_id": "demo_client",
+        "redirect_uri": redirect_uri,
+        "code_challenge": _CHALLENGE,
+        "code_challenge_method": "S256",
+        "state": state,
+    }
+
 
 def test_oauth_authorize_no_auth(client):
-    r = client.get("/oauth/authorize")
+    # Bearer-exempt: valid PKCE params → 200 HTML (no Authorization header needed)
+    r = client.get("/oauth/authorize", params=_authorize_params())
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
 
 
 def test_oauth_token_no_auth(client):
+    # Legacy stub path: no body → mints a token (P1 compat)
     r = client.post("/oauth/token")
     assert r.status_code == 200
     body = r.json()
