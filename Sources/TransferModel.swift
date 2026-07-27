@@ -50,7 +50,10 @@ final class TransferModel: ObservableObject {
             let order = try await client.transfer(orderId: orderId)   // POST /orders/{id}/transfer
             if order.state == .transferred {
                 if let variant = PassSwap.variant(from: .transferPending, to: .transferred) {
-                    passLibrary.swap(to: variant)                     // swap point 2 (C7)
+                    let outcome = passLibrary.swap(to: variant)       // swap point 2 (C7)
+                    #if DEBUG
+                    if case .loggedOnly = outcome { DemoEventBus.shared.passSwap(variant) }
+                    #endif
                 }
                 phase = .transferred
             } else {

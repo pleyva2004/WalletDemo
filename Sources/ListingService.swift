@@ -14,7 +14,10 @@ enum ListingService {
             return nil
         }
         if let variant = PassSwap.variant(from: .planning, to: .listed) {
-            passLibrary.swap(to: variant)   // swap point 1
+            let outcome = passLibrary.swap(to: variant)   // swap point 1
+            #if DEBUG
+            if case .loggedOnly = outcome { DemoEventBus.shared.passSwap(variant) }
+            #endif
         }
         return response.orderId
     }

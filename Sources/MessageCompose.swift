@@ -31,6 +31,9 @@ enum AppComposeRouter {
         let payload = UpdateMessage.payload()
         guard composer.canSend() else {
             print("Messages(log-only): canSendText() is false — would compose to \(payload.recipient)")
+            #if DEBUG
+            DemoEventBus.shared.composeWouldSend(to: DemoFixtures.shared.friend.name)
+            #endif
             return
         }
         composer.present(payload)

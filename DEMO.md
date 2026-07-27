@@ -1,7 +1,9 @@
-# UCP Resale Demo — Day-of Runbook
+# UCP Resale Demo — Day-of Runbook (V1)
 
 > **Rehearsals × 2 and the golden screen recording are the presenter's job — out of scope here.**
 > This file is the on-day script only. Read it top-to-bottom before going live.
+>
+> **V1 scope:** credential-free, Simulator-primary. No cert, no device, no `.p8`, no real SMS.
 
 ---
 
@@ -23,11 +25,11 @@ Run the automated checks:
 
 Manual checklist (confirm each by eye):
 
-- [ ] Device on demo Wi-Fi; laptop on same network
+- [ ] Simulator booted (`xcrun simctl list devices | grep Booted`)
+- [ ] Laptop on demo Wi-Fi; server reachable at `http://127.0.0.1:8000`
 - [ ] Server started: `./scripts/p2-verify.sh --server` (keep terminal visible)
-- [ ] App launched and foregrounded on device / Simulator
+- [ ] App launched and foregrounded in the Simulator
 - [ ] Debug **Reset demo** action performed → state = `owned`, Keychain cleared, pass = `ticket-owned.pkpass`
-- [ ] Wallet shows the owned ticket (barcode visible, no "Listed" header)
 - [ ] Screen brightness max, Do Not Disturb off
 
 **Timing: 3 min**
@@ -61,6 +63,8 @@ Manual checklist (confirm each by eye):
 - Rationale text streamed in
 - No spinner or error state
 
+**Fallback — Foundation Models hiccup** (planner fails or hangs): quit and relaunch with `-ForceCannedPlan YES`. The canned `SellPlan` flows through the identical plan card and the same seam handoff — the demo is indistinguishable from the live path from Step 3 onward.
+
 **Timing: ~60–90 sec (stream duration)**
 
 ---
@@ -73,7 +77,7 @@ Manual checklist (confirm each by eye):
 
 ---
 
-## Step 3 — List the ticket → Wallet swaps owned → listed (~30 sec)
+## Step 3 — List the ticket → DemoEventBanner shows swap (~30 sec)
 
 1. Tap **"List my ticket for resale"** (the pill / CTA on the plan card).
 2. The app fires `POST /listings`.
@@ -81,7 +85,7 @@ Manual checklist (confirm each by eye):
 **Expected outcome:**
 - Server returns `201` with `{ "listingId": "lst_demo_001", "orderId": "ord_demo_001", "state": "listed" }`
 - App transitions to the order-tracking screen; state label reads **Listed**
-- Wallet pass swaps to `ticket-listed.pkpass`: "Status: Listed for resale" header appears, barcode still visible
+- **DemoEventBanner** shows: `Wallet: swap → ticket-listed` (confirms pass swap seam — no real Wallet render on the Simulator)
 
 **Timing: ~30 sec**
 
@@ -89,36 +93,39 @@ Manual checklist (confirm each by eye):
 
 ## Step 4 — Trigger the simulated buyer (~20 sec)
 
-From the **laptop**, in a separate terminal:
+From the **laptop**, in a separate terminal, run the single buyer-ready script:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/admin/simulate-buyer
+./scripts/demo-buyer-ready.sh
 ```
+
+This chains `POST /admin/simulate-buyer` then `xcrun simctl push booted com.pablo.WalletDemo push-fallback.json`, and fails loudly if either half fails.
 
 **Expected outcome:**
 - Server advances order `ord_demo_001`: `listed` → `buyerCommitted`
-- APNs push (or `simctl` fallback) delivers the C6 notification to the device:
+- Push payload delivers the C6 notification to the Simulator:
   - **Title:** "Buyer ready"
   - **Body:** "Your ticket has a committed buyer — authorize the transfer."
-- Notification banner appears on the device within ~5 sec
+- Notification banner appears in the Simulator within ~5 sec
 
 **Timing: ~20 sec**
 
 ---
 
-## Step 5 — Tap notification → Transfer screen → Face ID (~45 sec)
+## Step 5 — Tap notification → Transfer screen → authorize (~45 sec)
 
 1. Tap the notification banner.
 2. The OS opens `resaledemo://order/ord_demo_001/transfer`; the app routes to the Transfer screen (precondition: order state ≥ `buyerCommitted`).
 3. Tap **"Authorize Transfer"**.
-4. Face ID prompt appears. Authorize with enrolled face.
+
+> "the marketplace re-issues to the buyer; my device's job ends at authorized release."
 
 **Expected outcome:**
 - Transfer screen loads cleanly (not the tracking screen — that means the deep link routed correctly)
-- Face ID succeeds → app sets `transferPending` (local) and fires `POST /orders/ord_demo_001/transfer`
+- App sets `transferPending` (local) and fires `POST /orders/ord_demo_001/transfer`
 - Server returns `200`: `{ "state": "transferred" }`
 - App tracking screen updates to **Transferred** within the ~2 sec poll interval
-- Wallet swaps to `ticket-transferred.pkpass`: "Status: Transferred" header, barcode removed, strip dimmed
+- **DemoEventBanner** shows: `Wallet: swap → ticket-transferred` (confirms second pass swap seam)
 
 **Timing: ~45 sec**
 
@@ -127,14 +134,10 @@ curl -s -X POST http://127.0.0.1:8000/admin/simulate-buyer
 ## Step 6 — Send update to the friend (~30 sec)
 
 1. On the transfer-complete screen, tap **"Send update"**.
-2. `MFMessageComposeViewController` opens prefilled:
-   - **To:** friend's phone from `demo-fixtures.json`
-   - **Body:** interpolated message with event name and friend name
-3. Dismiss the sheet (do **not** tap Send unless `friend.phone` has been updated to a real number in `demo-fixtures.json`).
 
 **Expected outcome:**
-- Compose sheet appears with correct recipient and body (no blank fields)
-- No crash or "cannot send" error on a physical device with SIM
+- **DemoEventBanner** shows: `Messages: would compose to {friend name}` (`canSendText` is false on the Simulator — this is how the compose step is made visible in V1; no SMS is sent)
+- No crash or unhandled error state
 
 **Timing: ~30 sec**
 
@@ -148,8 +151,9 @@ After Step 6, verify all of:
 |---|---|
 | Server order state | `transferred` |
 | App tracking screen | "Transferred" |
-| Wallet pass | `ticket-transferred.pkpass` — "Status: Transferred", barcode absent, strip dimmed |
-| Messages compose | Prefilled and dismissable |
+| DemoEventBanner (pass swap 1) | `Wallet: swap → ticket-listed` |
+| DemoEventBanner (pass swap 2) | `Wallet: swap → ticket-transferred` |
+| DemoEventBanner (compose) | `Messages: would compose to {friend name}` |
 
 Quick server confirm (laptop):
 ```bash
@@ -159,13 +163,25 @@ curl -s -H "Authorization: Bearer demo-mock-token" \
 
 ---
 
+## V1 / V2 boundary
+
+**V1** demonstrates the full seam-complete flow credential-free on the Simulator with log-only surfacing via DemoEventBanner. No cert, no device, no `.p8`, no real SMS required.
+
+**V2** (out of scope for this cut) restores exactly three things:
+1. Wallet-rendered pass swaps via signed passes
+2. Real APNs transport
+3. An actually-sent text
+
+---
+
 ## Failure branches
 
 | Symptom | Recovery |
 |---|---|
-| **Push not arriving** | In the app's debug menu, tap **Trigger transfer**. This feeds `resaledemo://order/ord_demo_001/transfer` through the same `DeepLinkRouter` as a real push. Important: `simulate-buyer` must have already been fired from the laptop (the server transition and the ≥ `buyerCommitted` precondition still apply). |
-| **Foundation Models hiccup** (planner fails or hangs) | Quit and relaunch the app with the debug flag `-ForceCannedPlan YES`. The canned `SellPlan` flows through the identical plan card and the same seam handoff — the demo is indistinguishable from the live path from Step 3 onward. |
-| **Anything else** (app state corrupted, server panic, pass mismatch) | (1) Restart the server: `./scripts/p2-verify.sh --server` — the server reseeds from `demo-fixtures.json` on boot, resetting all in-memory order state. (2) In the app's debug menu, tap **Reset demo** — clears Keychain, resets `ResaleState` → `owned`, reinstalls `ticket-owned.pkpass`. Then resume from the seam (Step 3). |
+| **`demo-buyer-ready.sh` fails** (either half) | The script prints which step failed. Re-run after fixing (server not running, or Simulator not booted). |
+| **Push not arriving** | In the app's debug menu, tap **Trigger transfer**. This feeds `resaledemo://order/ord_demo_001/transfer` through the same `DeepLinkRouter` as a real push. `simulate-buyer` must have already been fired (the server `≥ buyerCommitted` precondition still applies). **Use this path only if the push doesn't arrive.** |
+| **Foundation Models hiccup** (planner fails or hangs) | Quit and relaunch with `-ForceCannedPlan YES`. The canned `SellPlan` flows through the identical plan card and same seam handoff — indistinguishable from Step 3 onward. |
+| **Anything else** (app state corrupted, server panic, pass mismatch) | (1) Restart the server: `./scripts/p2-verify.sh --server` — reseeds from `demo-fixtures.json` on boot, resetting all in-memory order state. (2) In the app's debug menu, tap **Reset demo** — clears Keychain, resets `ResaleState` → `owned`, reinstalls `ticket-owned.pkpass`. Resume from the seam (Step 3). |
 
 ---
 

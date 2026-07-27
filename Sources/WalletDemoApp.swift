@@ -59,6 +59,7 @@ struct WalletDemoApp: App {
             }
             .onOpenURL { url in handleDeepLink(url) }
             #if DEBUG
+            .overlay(alignment: .top) { DemoEventBanner() }
             .overlay(alignment: .bottom) { debugBar }
             #endif
         }

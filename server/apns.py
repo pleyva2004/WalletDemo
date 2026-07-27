@@ -125,7 +125,9 @@ def send_or_log(order_id: str) -> dict:
         "headers": headers,
         "body": json.loads(body),
     }
-    logger.info("[APNs LOG-ONLY] %s", json.dumps(result, indent=2))
+    # ponytail: warning, not info — uvicorn leaves root unhandled at WARNING, so
+    # info would be swallowed and the log-only evidence never printed
+    logger.warning("[APNs LOG-ONLY] %s", json.dumps(result, indent=2))
     return result
 
 
@@ -153,5 +155,5 @@ def _send_real(
         "status": resp.status_code,
         "response": resp.text,
     }
-    logger.info("[APNs REAL] status=%s body=%s", resp.status_code, resp.text)
+    logger.warning("[APNs REAL] status=%s body=%s", resp.status_code, resp.text)
     return result
