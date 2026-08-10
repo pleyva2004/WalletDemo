@@ -79,8 +79,8 @@ private struct BubbleRow<Content: View>: View {
             content
             if !isSent { Spacer(minLength: 60) }
         }
-        .padding(isSent ? .trailing : .leading, tail ? 8 : 16)
-        .padding(isSent ? .leading : .trailing, 16)
+        .padding(isSent ? .trailing : .leading, tail ? 18 : 28)
+        .padding(isSent ? .leading : .trailing, 28)
         .padding(.vertical, 1)
     }
 }

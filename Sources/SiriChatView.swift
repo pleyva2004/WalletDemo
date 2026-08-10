@@ -14,7 +14,6 @@ struct SiriChatView: View {
 
     @State private var messages: [ChatTurn]
     @State private var draft: String = ""
-    @State private var showPeek: Bool
     @State private var planDecided = false
     @State private var sourcesSheet: SourceList?
     @State private var showAuthSheet = false
@@ -26,8 +25,6 @@ struct SiriChatView: View {
         self.onBack = onBack
         self.onBackToMessages = onBackToMessages
         _messages = State(initialValue: fresh ? [] : seedMessages)
-        // The peek line is a follow-up to the listing, so it only appears once the plan is approved.
-        _showPeek = State(initialValue: false)
     }
 
     var body: some View {
@@ -36,9 +33,6 @@ struct SiriChatView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(messages) { turn in
                         turnView(turn)
-                    }
-                    if showPeek {
-                        peekButton
                     }
                     Color.clear.frame(height: 32).id("bottom")
                 }
@@ -378,7 +372,6 @@ struct SiriChatView: View {
 
     private func approvePlan() {
         planDecided = true
-        showPeek = true
         appendTurn(.ordersPlaced)
     }
 
@@ -402,9 +395,7 @@ struct SiriChatView: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark")
                 .font(.footnote.weight(.heavy))
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.white))
+                .foregroundStyle(.white)
             Text("Continued with Apple")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
@@ -498,24 +489,6 @@ struct SiriChatView: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .id(id)
-    }
-
-    // MARK: Peek button
-
-    // ponytail: peek hides itself after tap — simplest state reduction
-    private var peekButton: some View {
-        Button {
-            showPeek = false
-            appendTurn(.userBubble(peekPrompt))
-            appendTurn(bestMatch(for: peekPrompt))
-        } label: {
-            Text(peekPrompt)
-                .font(.body).foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .padding(.top, 28)
     }
 
     // MARK: Bottom input bar

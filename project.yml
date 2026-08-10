@@ -19,18 +19,22 @@ targets:
       - path: Resources
     # Sign in with Apple — the only public API that shows the real double-click side button
     # prompt. XcodeGen writes this plist and wires CODE_SIGN_ENTITLEMENTS itself.
-    entitlements:
-      path: WalletDemo.entitlements
-      properties:
-        com.apple.developer.applesignin: [Default]
+    # Disabled: personal (free) developer teams cannot provision this capability, and device
+    # builds sign with the free team T2352JTXH2. Re-enable if signing with a paid team.
+    # entitlements:
+    #   path: WalletDemo.entitlements
+    #   properties:
+    #     com.apple.developer.applesignin: [Default]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pablo.WalletDemo
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # Face ID fallback in AppleAuthorizer (free teams can't provision Sign in with Apple).
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID confirms before Siri lists your ticket for resale."
         TARGETED_DEVICE_FAMILY: "1,2"   # iPhone + iPad
-        # Device builds only: the entitlement needs a provisioned App ID. AG5HA728P3 is the team
-        # on this Mac's Apple Development identity — swap it if you sign with a different one.
+        # Device builds only: the entitlement needs a provisioned App ID. T2352JTXH2 is the team
+        # (OU) on this Mac's Apple Development identity — swap it if you sign with a different one.
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: AG5HA728P3
+        DEVELOPMENT_TEAM: T2352JTXH2
         CODE_SIGN_IDENTITY: "Apple Development"

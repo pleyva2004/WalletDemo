@@ -33,6 +33,9 @@ fi
 echo ">> Regenerating project from project.yml (XcodeGen)"
 xcodegen generate --spec "$PROJECT_DIR/project.yml" --project "$PROJECT_DIR" >/dev/null
 
+# xcbeautify is optional — fall back to raw xcodebuild output when it isn't installed.
+FORMAT="cat"; command -v xcbeautify >/dev/null && FORMAT="xcbeautify"
+
 build_once() {
   xcodebuild \
     -project "$PROJECT_DIR/$SCHEME.xcodeproj" \
@@ -40,7 +43,7 @@ build_once() {
     -configuration Debug \
     -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath "$DERIVED" \
-    build 2>&1 | xcbeautify
+    build 2>&1 | "$FORMAT"
 }
 
 echo ">> Building $SCHEME (Debug, iOS Simulator)"
