@@ -137,10 +137,12 @@ private struct SiriActionBubble: View {
             }
             Button(action: onAskSiri) {
                 HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tint)
-                    Text("Ask Siri")
+                    // ponytail: UIImage(named:) — loose PNG in Resources/, not an asset catalog.
+                    Image(uiImage: UIImage(named: "SiriIcon") ?? UIImage())
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 18, height: UIFont.preferredFont(forTextStyle: .footnote).lineHeight)
+                    Text("Ask Siri for Help")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.primary)
                 }

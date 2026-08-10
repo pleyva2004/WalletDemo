@@ -2,9 +2,11 @@ import SwiftUI
 
 // MARK: - Interactive Siri chat screen (iOS 26 style)
 //
-// Renders a scrollable list of ChatTurns (assistant articles + user bubbles). Seeded with the
-// "Reselling your World Cup ticket" answer. The + button, TextField pill, mic button, citation
-// chip, and peek text are all wired — no new chrome added, same visual look throughout.
+// Renders a scrollable list of ChatTurns (a plan-proposal card, assistant articles, user
+// bubbles). Opens on Siri reporting the ticket it found; answering yes appends the resale
+// plan, and Continue with Apple appends the listing-progress turn. The + button, TextField
+// pill, mic button, citation chip, and peek text are all wired — no new chrome added, same
+// visual look throughout.
 
 struct SiriChatView: View {
     let onBack: () -> Void
@@ -13,15 +15,19 @@ struct SiriChatView: View {
     @State private var messages: [ChatTurn]
     @State private var draft: String = ""
     @State private var showPeek: Bool
+    @State private var planDecided = false
     @State private var sourcesSheet: SourceList?
+    @State private var showAuthSheet = false
     @FocusState private var fieldFocused: Bool
+    @Environment(\.openURL) private var openURL
 
     // fresh = true starts an empty "new chat"; false resumes the seeded resale conversation.
     init(fresh: Bool = false, onBack: @escaping () -> Void, onBackToMessages: @escaping () -> Void) {
         self.onBack = onBack
         self.onBackToMessages = onBackToMessages
         _messages = State(initialValue: fresh ? [] : seedMessages)
-        _showPeek = State(initialValue: !fresh)
+        // The peek line is a follow-up to the listing, so it only appears once the plan is approved.
+        _showPeek = State(initialValue: false)
     }
 
     var body: some View {
@@ -37,7 +43,7 @@ struct SiriChatView: View {
                     Color.clear.frame(height: 32).id("bottom")
                 }
             }
-            .onChange(of: messages.count) { _ in
+            .onChange(of: messages.count) { _, _ in
                 withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
@@ -45,6 +51,7 @@ struct SiriChatView: View {
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
         .overlay { sourcesOverlay }
+        .overlay { authSheetOverlay }
     }
 
     // MARK: Sources panel (bottom-pinned container)
@@ -77,8 +84,105 @@ struct SiriChatView: View {
         UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous)
     }
 
+    private var sheetSpring: Animation { .spring(response: 0.4, dampingFraction: 0.9) }
+
     private func dismissSources() {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { sourcesSheet = nil }
+        withAnimation(sheetSpring) { sourcesSheet = nil }
+    }
+
+    // MARK: Continue-with-Apple authorization sheet
+
+    // Same bottom-pinned pattern as the sources panel: dimming scrim plus a panel flush to the
+    // bottom edge. Confirm runs the plan; X and the scrim back out without approving.
+    @ViewBuilder
+    private var authSheetOverlay: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if showAuthSheet {
+                    Color.black.opacity(0.35)
+                        .onTapGesture { dismissAuthSheet() }
+                        .transition(.opacity)
+                    authSheet
+                        .frame(maxWidth: .infinity)
+                        .frame(height: geo.size.height * 0.82)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(panelShape)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(showAuthSheet)
+    }
+
+    private var authSheet: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Text("Continue with Apple").font(.title2.weight(.semibold))
+                HStack {
+                    Button(action: dismissAuthSheet) {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Color(.systemBackground)))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(spacing: 4) {
+                    Text("Help reselling your ticket").font(.title3.weight(.bold))
+                    Text("Authorization to complete below on your behalf")
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
+
+                ForEach(authorizationSteps) { planStepView($0) }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color(.systemBackground)))
+            .padding(.horizontal, 12)
+
+            confirmRow
+        }
+    }
+
+    // The real thing: fires Sign in with Apple, so Apple's own sheet slides up over ours with the
+    // double-click side button prompt. Only a genuine credential advances the flow.
+    // ponytail: "iphone" + a triangle for the side-button glyph — the real one isn't an SF Symbol
+    private var confirmRow: some View {
+        Button {
+            AppleAuthorizer.shared.authorize { authorized in
+                guard authorized else { return }
+                self.dismissAuthSheet()
+                withAnimation { self.approvePlan() }
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "iphone").foregroundStyle(.blue)
+                Image(systemName: "arrowtriangle.left.fill").font(.caption2).foregroundStyle(.blue)
+                Text("Confirm with Side Button").font(.title3.weight(.medium)).padding(.leading, 6)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 30)
+    }
+
+    private func dismissAuthSheet() {
+        withAnimation(sheetSpring) { showAuthSheet = false }
     }
 
     // MARK: Turn dispatch
@@ -90,6 +194,12 @@ struct SiriChatView: View {
             userBubbleView(text: text, id: turn.id)
         case .assistantArticle(let title, let body, let citations):
             articleView(title: title, body: body, citations: citations, turnID: turn.id)
+        case .ticketFound:
+            ticketFoundView.id(turn.id)
+        case .planProposal:
+            planCardView.id(turn.id)
+        case .ordersPlaced:
+            ordersPlacedView.id(turn.id)
         }
     }
 
@@ -124,6 +234,200 @@ struct SiriChatView: View {
                 .foregroundStyle(Color(.systemGray))
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: Ticket-found turn
+
+    // Siri confirming what it found and asking whether to resell it. No buttons — the answer
+    // comes from the input bar ("Yes, help me resell it" in the + menu appends the plan).
+    private var ticketFoundView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("I found your event ticket. Would you like me to help you resell it?")
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                if let dest = URL(string: "shoebox://") { openURL(dest) }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    appIconRow(["WalletIcon"], size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ticketMatch).font(.body.weight(.semibold))
+                        Text(ticketDetail).font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color(.secondarySystemBackground)))
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
+    }
+
+    // MARK: Plan proposal turn
+
+    // Siri laying out the plan and asking for one approval. Page-level text like the
+    // ticket-found turn (no card); the approval is the Continue with Apple button.
+    private var planCardView: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("Here's how I can help you resell your ticket:")
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(resalePlan) { planStepView($0) }
+
+            if !planDecided {
+                Text("Tap below if you'd like me to take care of this for you.")
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                continueWithAppleButton
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
+    }
+
+    // ponytail: plain black button, not AuthenticationServices' SignInWithAppleButton —
+    // nothing actually signs in, the tap just opens the authorization sheet.
+    private var continueWithAppleButton: some View {
+        Button { withAnimation(sheetSpring) { showAuthSheet = true } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "apple.logo").font(.body.weight(.medium))
+                Text("Continue with Apple").font(.body.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 24)
+    }
+
+    private func planStepView(_ step: PlanStep) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(step.number).")
+                .font(.body.monospacedDigit())
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(step.title).font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if !step.detail.isEmpty {
+                    Text(step.detail).font(.body).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Chips share the trailing slot, so every title lines up with its number.
+                if !step.apps.isEmpty {
+                    HStack(spacing: 6) { ForEach(step.apps, id: \.self) { appChip($0) } }
+                }
+                // ponytail: plain wrapping HStack — three short labels, no flow layout needed
+                if !step.platforms.isEmpty {
+                    HStack(spacing: 6) { ForEach(step.platforms, id: \.self) { platformChip($0) } }
+                }
+            }
+        }
+    }
+
+    // ponytail: SF Symbol instead of a bundled Safari PNG — the symbol name doubles as the label
+    private func appChip(_ symbol: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 17, height: 17)
+                .background(Circle().fill(Color.blue))
+            Text(symbol.capitalized).font(.caption.weight(.medium))
+        }
+        .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
+        .background(Capsule().fill(Color(.systemGray5)))
+    }
+
+    // The bundled Wallet + Passwords PNGs ship pre-masked with black corners, so re-clip
+    // them to a squircle to keep the corners from reading as dark squares on the card.
+    // ponytail: UIImage(named:) — these are loose PNGs in Resources/, not an asset catalog,
+    // so SwiftUI's Image("name") finds nothing and renders blank.
+    private func appIconRow(_ names: [String], size: CGFloat = 30) -> some View {
+        HStack(spacing: -8) {
+            ForEach(names, id: \.self) { name in
+                Image(uiImage: UIImage(named: name) ?? UIImage())
+                    .resizable()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
+                            .strokeBorder(Color(.secondarySystemBackground), lineWidth: 2)
+                    }
+            }
+        }
+    }
+
+    private func platformChip(_ name: String) -> some View {
+        Text(name)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(Color(.systemGray5)))
+    }
+
+    // MARK: Plan approval
+
+    private func approvePlan() {
+        planDecided = true
+        showPeek = true
+        appendTurn(.ordersPlaced)
+    }
+
+    // MARK: Orders-placed turn
+
+    // What Siri reports back once the real Sign in with Apple authorization goes through.
+    private var ordersPlacedView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            appleConfirmedBadge
+            Text(ordersLine)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(placedOrders) { orderRow($0) }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
+    }
+
+    private var appleConfirmedBadge: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark")
+                .font(.footnote.weight(.heavy))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.white))
+            Text("Continued with Apple")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+        }
+        .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 8)
+        .background(Capsule().fill(.black))
+    }
+
+    // Same card as the ticket-found turn, with the price pinned to the trailing edge.
+    private func orderRow(_ order: PlacedOrder) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            appIconRow(["WalletIcon"], size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(order.platform).font(.title3.weight(.semibold))
+                Text(orderStatus).font(.subheadline).foregroundStyle(.secondary)
+                Text(orderDate).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(order.price).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(Color(.secondarySystemBackground)))
     }
 
     // MARK: Article turn
@@ -205,7 +509,7 @@ struct SiriChatView: View {
             appendTurn(.userBubble(peekPrompt))
             appendTurn(bestMatch(for: peekPrompt))
         } label: {
-            Text("Resale requires an active FIFA ID and typically clears in ~48 hours…")
+            Text(peekPrompt)
                 .font(.body).foregroundStyle(.secondary)
                 .lineLimit(1)
         }

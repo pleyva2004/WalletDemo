@@ -45,7 +45,7 @@ struct WalletDemoApp: App {
                 }
             }
             .transition(.opacity)
-            .preferredColorScheme(.dark)
+            
         }
     }
 }
