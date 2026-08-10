@@ -38,7 +38,9 @@ struct SiriHomeView: View {
         let odds  = shown.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
         return HStack(alignment: .top, spacing: 12) {
             column(evens)
-            column(odds).padding(.top, 44)   // ponytail: fixed offset fakes masonry; height-balance if content grows
+            // ponytail: fixed offset fakes masonry — it only looks balanced for the six seeded
+            // cards. Out of scope for the demo; height-balance the columns if content grows.
+            column(odds).padding(.top, 44)
         }
     }
 
@@ -150,6 +152,8 @@ private struct SiriCard: Identifiable {
 }
 
 // Mix of World Cup / resale cards and generic screenshot cards, newest-first.
+// ponytail: every card opens the same seeded resale thread — the previews are set dressing,
+// not conversations you can actually reopen. Out of scope for the demo.
 private let cards: [SiriCard] = [
     .init(time: "9:51 AM", title: "Reselling Your Ticket",
           preview: "Here's the safest way to resell your face-value World Cup ticket through the FIFA marketplace."),
@@ -158,9 +162,9 @@ private let cards: [SiriCard] = [
     .init(time: "9:46 AM", title: "Cottage Cheese Pancakes Recipe",
           preview: "I've created a new note with the recipe for Cottage Cheese Pancake…"),
     .init(time: "9:40 AM", title: "Match Day Directions",
-          preview: "Getting directions to MetLife Stadium for the Final — leave by 4:30 PM to beat traffic."),
+          preview: "Getting directions to MetLife Stadium for the Semi-Final — leave by 4:30 PM to beat traffic."),
     .init(time: "9:36 AM", title: "Refund vs. Resale",
-          preview: "FIFA doesn't offer cash refunds for valid tickets — resale clears in ~48 hours."),
+          preview: "FIFA doesn't offer cash refunds for valid tickets — the resale marketplace is the supported alternative."),
     .init(time: "9:35 AM", title: "Blake Inquiry",
           preview: "Sorry, did you say Blake, Lake, Like, or Mike?"),
 ]

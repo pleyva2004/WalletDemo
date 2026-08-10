@@ -34,11 +34,22 @@ struct SiriChatView: View {
                     ForEach(messages) { turn in
                         turnView(turn)
                     }
-                    Color.clear.frame(height: 32).id("bottom")
+                    // Tall tail spacer so a fresh Siri turn can pin to the top of the
+                    // viewport even when the reply is shorter than the screen.
+                    Color.clear
+                        .containerRelativeFrame(.vertical) { height, _ in height * 0.75 }
+                        .id("bottom")
                 }
             }
             .onChange(of: messages.count) { _, _ in
-                withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
+                guard let last = messages.last else { return }
+                withAnimation {
+                    if case .userBubble = last.kind {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    } else {
+                        proxy.scrollTo(last.id, anchor: .top)
+                    }
+                }
             }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
@@ -345,6 +356,9 @@ struct SiriChatView: View {
     // them to a squircle to keep the corners from reading as dark squares on the card.
     // ponytail: UIImage(named:) — these are loose PNGs in Resources/, not an asset catalog,
     // so SwiftUI's Image("name") finds nothing and renders blank.
+    // Takes an array because the card used to stack Wallet + Passwords; both call sites now
+    // pass Wallet alone, which leaves PasswordsIcon.png (and match-hero.png) orphaned in
+    // Resources/. Out of scope for the demo — harmless, don't prune.
     private func appIconRow(_ names: [String], size: CGFloat = 30) -> some View {
         HStack(spacing: -8) {
             ForEach(names, id: \.self) { name in
@@ -361,11 +375,15 @@ struct SiriChatView: View {
     }
 
     private func platformChip(_ name: String) -> some View {
-        Text(name)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(Color(.systemGray5)))
+        Image(uiImage: UIImage(named: platformLogos[name] ?? "") ?? UIImage())
+            .resizable()
+            .scaledToFit()
+            .frame(height: 34)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color(.systemGray5), lineWidth: 1)
+            }
     }
 
     // MARK: Plan approval
@@ -405,20 +423,27 @@ struct SiriChatView: View {
     }
 
     // Same card as the ticket-found turn, with the price pinned to the trailing edge.
+    // Tapping deep-links into Wallet, where the orders can be tracked.
     private func orderRow(_ order: PlacedOrder) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            appIconRow(["WalletIcon"], size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(order.platform).font(.title3.weight(.semibold))
-                Text(orderStatus).font(.subheadline).foregroundStyle(.secondary)
-                Text(orderDate).font(.subheadline).foregroundStyle(.secondary)
+        Button {
+            if let dest = URL(string: "shoebox://") { openURL(dest) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                appIconRow(["WalletIcon"], size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(order.platform).font(.title3.weight(.semibold))
+                    Text(orderStatus).font(.subheadline).foregroundStyle(.secondary)
+                    Text(orderDate).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(order.price).font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 8)
-            Text(order.price).font(.subheadline).foregroundStyle(.secondary)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(.secondarySystemBackground)))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(Color(.secondarySystemBackground)))
+        .buttonStyle(.plain)
     }
 
     // MARK: Article turn
@@ -527,6 +552,8 @@ struct SiriChatView: View {
                 .glassEffect(.regular, in: Capsule())
                 .overlay { Capsule().strokeBorder(Color(.systemGray4), lineWidth: 1) }
 
+                // ponytail: nothing is recorded — the mic replays one fixed prompt so the
+                // dictation path can be demoed without Speech permissions. Out of scope.
                 Button {
                     fieldFocused = false
                     appendTurn(.userBubble(micPrompt))
@@ -563,8 +590,9 @@ struct SiriChatView: View {
 
 // MARK: - Sources sheet state (file-private)
 //
-// SourcesSheet itself lives in SourcesSheet.swift; this is just the Identifiable
-// item that drives .sheet(item:).
+// The panel content lives in SourcesSheetGlass.swift; this is just the optional that
+// drives `sourcesOverlay` — non-nil means the panel is up. (Identifiable is left over
+// from the .sheet(item:) version and costs nothing.)
 
 private struct SourceList: Identifiable {
     let id = UUID()

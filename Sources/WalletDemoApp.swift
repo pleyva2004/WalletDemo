@@ -15,6 +15,8 @@ struct WalletDemoApp: App {
     }()
 
     // Compose on the Siri home opens an empty chat; cards/Messages resume the seeded thread.
+    // ponytail: the empty chat has no ticket-found turn, so it can still be talked into a
+    // resale plan out of nowhere. Out of scope — it exists to screenshot the blank state.
     @State private var siriFresh = false
 
     var body: some Scene {

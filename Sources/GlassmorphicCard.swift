@@ -6,6 +6,9 @@ import SwiftUI
 // a hairline light rim, and a soft drop shadow for depth. This is the CSS-style
 // frosted-card look — deliberately distinct from the app's native Liquid Glass
 // (.glassEffect), so the two can be compared side by side.
+//
+// ponytail: nothing in the demo flow uses this — the shipped screens all went with
+// .glassEffect. Kept as the side-by-side reference; out of scope, don't wire it up.
 struct GlassmorphicCard<Content: View>: View {
     var cornerRadius: CGFloat = 26
     private let content: Content

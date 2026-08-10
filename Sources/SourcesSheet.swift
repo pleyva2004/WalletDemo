@@ -8,6 +8,10 @@ import SwiftUI
 // SourceLink rows. Grouping is pure whitespace + a three-axis type hierarchy (size,
 // weight, color); the only color on the card lives in the favicons. The X, a grabber
 // swipe, or a tap outside dismisses it.
+//
+// ponytail: superseded — iOS 26 partial sheets float, so SiriChatView draws its own
+// bottom-pinned panel around SourcesSheetGlass instead. This .sheet version is unused;
+// out of scope for the demo, kept only as the floating-card variant.
 struct SourcesSheet: View {
     let urls: [String]
     @Environment(\.dismiss) private var dismiss

@@ -44,6 +44,17 @@ struct PlanStep: Identifiable {
     var platforms: [String] = []
 }
 
+// Wordmark tiles in Resources/ (white background baked in), keyed by the platform
+// names used in `resalePlan` and `placedOrders`.
+let platformLogos: [String: String] = [
+    "Ticketmaster": "TicketmasterLogo",
+    "StubHub": "StubHubLogo",
+    "Vivid Seats": "VividSeatsLogo",
+]
+
+// $400–$500 is the canonical range for the whole demo: it drives `authorizationSteps`
+// (and its $360–$450 net after the 10% fee), `placedOrders`, and the "price range" answer.
+// Change it here and those three have to move with it.
 let resalePlan: [PlanStep] = [
     PlanStep(
         number: 1,
@@ -83,6 +94,10 @@ let authorizationSteps: [PlanStep] = [
 
 // MARK: - Match helper
 
+// ponytail: stateless by design — it doesn't know what's already on screen, so agreeing twice
+// appends a second plan card (buttonless, since `planDecided` is global to the view), and a
+// fresh chat will happily produce a plan for a ticket it never mentioned. Out of scope for the
+// demo: the screenshot flow answers once, in order.
 func bestMatch(for prompt: String) -> ChatTurn.Kind {
     let lower = prompt.lowercased()
     // The ticket-found turn no longer has Yes/No buttons, so agreeing is what opens the plan card.
@@ -139,7 +154,9 @@ let defaultCitations = [
 // MARK: - Canned prompts (shown in the + Menu)
 
 let micPrompt = "Can I get a refund instead?"
-let peekPrompt = "How did you pick the $450–$600 price range?"
+// ponytail: unwired on purpose — it's not in `cannedPrompts`, so the "price range" answer is
+// reachable only by typing. Out of scope for the demo; the screenshot flow never opens it.
+let peekPrompt = "How did you pick the $400–$500 price range?"
 
 let cannedPrompts: [String] = [
     "Yes, help me resell it",
@@ -205,10 +222,10 @@ private let cannedAnswers: [(match: String, title: String, body: [ArticleBlock],
         match: "price range",
         title: "How I priced it",
         body: [
-            .paragraph("$450–$600 brackets what comparable Semi-Final seats are clearing at right now, capped at your original face value."),
+            .paragraph("$400–$500 brackets what comparable Semi-Final seats are clearing at right now, capped at your original face value."),
             .bullet("Section 114 sits in the lower bowl behind the corner flag"),
-            .bullet("Recent Row 8–16 sales in that section: $470–$580"),
-            .bullet("Face value on your ticket is $600 — resale can't exceed it"),
+            .bullet("Recent Row 8–16 sales in that section: $410–$490"),
+            .bullet("Face value on your ticket is $500 — resale can't exceed it"),
             .paragraph("The floor is set high enough to avoid an instant lowball and low enough to clear well before kickoff. Ask me to change it and I'll relist."),
         ],
         citations: ["fifa.com/tickets/resale", "fifa.com/marketplace/terms"]
