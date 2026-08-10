@@ -16,6 +16,10 @@ struct ChatTurn: Identifiable {
         // `ticketMatch` / `resalePlan` / `placedOrders` directly
         case ticketFound
         case planProposal
+        // Transient theater: typing dots while Siri "thinks", the progress checklist while
+        // orders are "placed". Each gets replaced in the messages array by the real turn.
+        case thinking
+        case placingOrders
         case ordersPlaced
     }
 }
@@ -116,12 +120,6 @@ func bestMatch(for prompt: String) -> ChatTurn.Kind {
         citations: ["fifa.com"]
     )
 }
-
-// MARK: - Seed
-
-let seedMessages: [ChatTurn] = [
-    ChatTurn(kind: .ticketFound),
-]
 
 // MARK: - Plan outcome (appended once Sign in with Apple succeeds)
 

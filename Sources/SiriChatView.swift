@@ -17,6 +17,10 @@ struct SiriChatView: View {
     @State private var planDecided = false
     @State private var sourcesSheet: SourceList?
     @State private var showAuthSheet = false
+    @State private var micListening = false
+    // The seeded resume opens on typing dots — Siri "searches Wallet" for a beat before
+    // reporting the ticket it found.
+    @State private var seedPending: Bool
     @FocusState private var fieldFocused: Bool
     @Environment(\.openURL) private var openURL
 
@@ -24,7 +28,8 @@ struct SiriChatView: View {
     init(fresh: Bool = false, onBack: @escaping () -> Void, onBackToMessages: @escaping () -> Void) {
         self.onBack = onBack
         self.onBackToMessages = onBackToMessages
-        _messages = State(initialValue: fresh ? [] : seedMessages)
+        _messages = State(initialValue: fresh ? [] : [ChatTurn(kind: .thinking)])
+        _seedPending = State(initialValue: !fresh)
     }
 
     var body: some View {
@@ -41,12 +46,24 @@ struct SiriChatView: View {
                         .id("bottom")
                 }
             }
-            .onChange(of: messages.count) { _, _ in
+            // Keyed to the last turn's id, not the count, so swapping the thinking dots
+            // for the real reply in place still triggers a scroll.
+            .onChange(of: messages.last?.id) { _, _ in
                 guard let last = messages.last else { return }
                 withAnimation {
-                    if case .userBubble = last.kind {
+                    switch last.kind {
+                    case .userBubble:
                         proxy.scrollTo("bottom", anchor: .bottom)
-                    } else {
+                    case .thinking:
+                        // After a user message, keep that bubble on screen with the skeleton
+                        // beneath it; a skeleton with no bubble above (chat open, the beats
+                        // around placing orders) pins itself to the top instead.
+                        if messages.count >= 2, case .userBubble = messages[messages.count - 2].kind {
+                            proxy.scrollTo(messages[messages.count - 2].id, anchor: .top)
+                        } else {
+                            proxy.scrollTo(last.id, anchor: .top)
+                        }
+                    default:
                         proxy.scrollTo(last.id, anchor: .top)
                     }
                 }
@@ -57,6 +74,17 @@ struct SiriChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
         .overlay { sourcesOverlay }
         .overlay { authSheetOverlay }
+        .task {
+            // The beat between "Ask Siri for Help" and Siri reporting what it found. The
+            // seed dots are always index 0 (anything the user sends meanwhile appends after),
+            // and swapping in place inside withAnimation is what arms the ticket turn's
+            // entrance: streaming intro + card shimmer.
+            guard seedPending else { return }
+            seedPending = false
+            try? await Task.sleep(for: .seconds(Double.random(in: 1.9...2.9)))
+            guard let first = messages.first, case .thinking = first.kind else { return }
+            withAnimation { messages[0] = ChatTurn(kind: .ticketFound) }
+        }
     }
 
     // MARK: Sources panel (bottom-pinned container)
@@ -203,9 +231,36 @@ struct SiriChatView: View {
             ticketFoundView.id(turn.id)
         case .planProposal:
             planCardView.id(turn.id)
+        case .thinking:
+            thinkingView.id(turn.id)
+        case .placingOrders:
+            placingOrdersView(turn).id(turn.id)
         case .ordersPlaced:
             ordersPlacedView.id(turn.id)
         }
+    }
+
+    // MARK: Thinking + placing-orders turns (loading theater)
+
+    private var thinkingView: some View {
+        ThinkingSkeletonView()
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
+            .padding(.bottom, 20)
+    }
+
+    private func placingOrdersView(_ turn: ChatTurn) -> some View {
+        // The checklist resolves into another text skeleton — Siri "writes up" the report —
+        // before the orders-placed turn takes its place.
+        PlacingOrdersView {
+            guard let idx = messages.firstIndex(where: { $0.id == turn.id }) else { return }
+            let thinking = ChatTurn(kind: .thinking)
+            withAnimation { messages[idx] = thinking }
+            resolveThinking(thinking.id, into: .ordersPlaced)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
     }
 
     // MARK: Top bar
@@ -247,27 +302,30 @@ struct SiriChatView: View {
     // comes from the input bar ("Yes, help me resell it" in the + menu appends the plan).
     private var ticketFoundView: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("I found your event ticket. Would you like me to help you resell it?")
+            // Streams while the card below shimmers — the words finish right as it resolves.
+            StreamingText(text: "I found your event ticket. Would you like me to help you resell it?")
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Button {
-                if let dest = URL(string: "shoebox://") { openURL(dest) }
-            } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    appIconRow(["WalletIcon"], size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ticketMatch).font(.body.weight(.semibold))
-                        Text(ticketDetail).font(.subheadline).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            SkeletonRevealView {
+                Button {
+                    if let dest = URL(string: "shoebox://") { openURL(dest) }
+                } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        appIconRow(["WalletIcon"], size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ticketMatch).font(.body.weight(.semibold))
+                            Text(ticketDetail).font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color(.secondarySystemBackground)))
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(.secondarySystemBackground)))
-                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 20)
         .padding(.top, 22)
@@ -279,18 +337,38 @@ struct SiriChatView: View {
     // Siri laying out the plan and asking for one approval. Page-level text like the
     // ticket-found turn (no card); the approval is the Continue with Apple button.
     private var planCardView: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            Text("Here's how I can help you resell your ticket:")
+        let header = "Here's how I can help you resell your ticket:"
+        let tapBelow = "Tap below if you'd like me to take care of this for you."
+        // Each step starts speaking when the previous one finishes; a step with chips holds
+        // the floor a beat longer so they can land before the next number appears.
+        var stepStarts: [Double] = []
+        var clock = streamDuration(header)
+        for step in resalePlan {
+            stepStarts.append(clock)
+            clock += streamDuration(step.title)
+            clock += (step.apps.isEmpty && step.platforms.isEmpty) ? 0.15 : 0.4
+        }
+        let tapStart = clock
+        return VStack(alignment: .leading, spacing: 22) {
+            StreamingText(text: header)
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(resalePlan) { planStepView($0) }
+            // Choreography lives here, not in the shared row: planStepView only streams when
+            // handed a streamFrom offset, so the auth sheet's reuse stays static.
+            ForEach(Array(resalePlan.enumerated()), id: \.element.id) { index, step in
+                RevealAfter(delay: stepStarts[index]) {
+                    planStepView(step, streamFrom: stepStarts[index])
+                }
+            }
 
             if !planDecided {
-                Text("Tap below if you'd like me to take care of this for you.")
+                StreamingText(text: tapBelow, startDelay: tapStart)
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
-                continueWithAppleButton
+                RevealAfter(delay: tapStart + streamDuration(tapBelow)) {
+                    continueWithAppleButton
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -314,25 +392,40 @@ struct SiriChatView: View {
         .padding(.horizontal, 24)
     }
 
-    private func planStepView(_ step: PlanStep) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+    // streamFrom non-nil makes the row speak: the number fades in with the row, the title
+    // streams from that offset, and the chips wait for the title to finish. nil (the auth
+    // sheet) renders everything statically.
+    private func planStepView(_ step: PlanStep, streamFrom: Double? = nil) -> some View {
+        let chipDelay = (streamFrom ?? 0) + streamDuration(step.title)
+        return HStack(alignment: .top, spacing: 10) {
             Text("\(step.number).")
                 .font(.body.monospacedDigit())
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(step.title).font(.body.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
+                if let start = streamFrom {
+                    StreamingText(text: step.title, startDelay: start)
+                        .font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(step.title).font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !step.detail.isEmpty {
                     Text(step.detail).font(.body).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Chips share the trailing slot, so every title lines up with its number.
+                // nil delay = static (the auth sheet); otherwise they wait out the title.
                 if !step.apps.isEmpty {
-                    HStack(spacing: 6) { ForEach(step.apps, id: \.self) { appChip($0) } }
+                    RevealAfter(delay: streamFrom == nil ? nil : chipDelay) {
+                        HStack(spacing: 6) { ForEach(step.apps, id: \.self) { appChip($0) } }
+                    }
                 }
                 // ponytail: plain wrapping HStack — three short labels, no flow layout needed
                 if !step.platforms.isEmpty {
-                    HStack(spacing: 6) { ForEach(step.platforms, id: \.self) { platformChip($0) } }
+                    RevealAfter(delay: streamFrom == nil ? nil : chipDelay) {
+                        HStack(spacing: 6) { ForEach(step.platforms, id: \.self) { platformChip($0) } }
+                    }
                 }
             }
         }
@@ -390,19 +483,29 @@ struct SiriChatView: View {
 
     private func approvePlan() {
         planDecided = true
-        appendTurn(.ordersPlaced)
+        appendReply(.placingOrders)
     }
 
     // MARK: Orders-placed turn
 
     // What Siri reports back once the real Sign in with Apple authorization goes through.
     private var ordersPlacedView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            appleConfirmedBadge
-            Text(ordersLine)
+        // Badge pops first, the line speaks, then the cards land one by one after it's done.
+        let lineStart = 0.2
+        let cardsStart = lineStart + streamDuration(ordersLine) + 0.15
+        return VStack(alignment: .leading, spacing: 14) {
+            RevealAfter(delay: 0, rise: 0, scale: 0.8, animation: popSpring) {
+                appleConfirmedBadge
+            }
+            StreamingText(text: ordersLine, startDelay: lineStart)
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(placedOrders) { orderRow($0) }
+            ForEach(Array(placedOrders.enumerated()), id: \.element.id) { index, order in
+                RevealAfter(delay: cardsStart + Double(index) * orderStaggerStep,
+                            rise: 0, scale: 0.9, animation: popSpring) {
+                    orderRow(order)
+                }
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 22)
@@ -449,33 +552,48 @@ struct SiriChatView: View {
     // MARK: Article turn
 
     private func articleView(title: String, body: [ArticleBlock], citations: [String], turnID: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
+        // Each piece starts speaking when the previous one finishes — cumulative offsets,
+        // all computable up front because the "stream" is canned.
+        var starts: [Double] = []
+        var clock = streamDuration(title)
+        for block in body {
+            starts.append(clock)
+            clock += streamDuration(block.text)
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            StreamingText(text: title)
                 .font(.system(.largeTitle, design: .serif).weight(.bold))
                 .padding(.top, 22)
 
-            ForEach(body, id: \.self) { block in
-                switch block {
-                case .paragraph(let text):
-                    Text(text).font(.body)
-                case .bullet(let text):
-                    bulletView(text)
+            // ponytail: id-by-offset like PlacingOrdersView — ArticleBlock is Hashable, not
+            // Identifiable, and two identical paragraphs would collide under id: \.self.
+            ForEach(Array(body.enumerated()), id: \.offset) { index, block in
+                RevealAfter(delay: starts[index], rise: 8, blur: 4) {
+                    switch block {
+                    case .paragraph(let text):
+                        StreamingText(text: text, startDelay: starts[index]).font(.body)
+                    case .bullet(let text):
+                        bulletView(text, startDelay: starts[index])
+                    }
                 }
             }
 
-            citationChip(citations: citations).padding(.top, 4)
+            RevealAfter(delay: clock, rise: 8, blur: 4) {
+                citationChip(citations: citations).padding(.top, 4)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
         .id(turnID)
     }
 
-    private func bulletView(_ text: String) -> some View {
+    private func bulletView(_ text: String, startDelay: Double = 0) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(Color.secondary)
                 .frame(width: 5, height: 5)
                 .offset(y: -3)
-            Text(text).font(.body.weight(.semibold))
+            StreamingText(text: text, startDelay: startDelay)
+                .font(.body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -526,7 +644,7 @@ struct SiriChatView: View {
                         Button(prompt) {
                             fieldFocused = false
                             appendTurn(.userBubble(prompt))
-                            appendTurn(bestMatch(for: prompt))
+                            appendReply(bestMatch(for: prompt))
                         }
                     }
                 } label: {
@@ -553,16 +671,26 @@ struct SiriChatView: View {
                 .overlay { Capsule().strokeBorder(Color(.systemGray4), lineWidth: 1) }
 
                 // ponytail: nothing is recorded — the mic replays one fixed prompt so the
-                // dictation path can be demoed without Speech permissions. Out of scope.
+                // dictation path can be demoed without Speech permissions; one second of
+                // waveform sells the listening. The withAnimation wrappers are load-bearing:
+                // contentTransition only animates inside an animated transaction.
                 Button {
+                    guard !micListening else { return }
                     fieldFocused = false
-                    appendTurn(.userBubble(micPrompt))
-                    appendTurn(bestMatch(for: micPrompt))
+                    withAnimation { micListening = true }
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.0))
+                        withAnimation { micListening = false }
+                        appendTurn(.userBubble(micPrompt))
+                        appendReply(bestMatch(for: micPrompt))
+                    }
                 } label: {
-                    Image(systemName: "mic")
+                    Image(systemName: micListening ? "waveform" : "mic")
                         .font(.title3.weight(.regular))
                         .foregroundStyle(.primary)
                         .frame(width: 38, height: 38)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.variableColor.iterative, isActive: micListening)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: Circle())
@@ -580,11 +708,283 @@ struct SiriChatView: View {
         guard !trimmed.isEmpty else { return }
         draft = ""
         appendTurn(.userBubble(trimmed))
-        appendTurn(bestMatch(for: trimmed))
+        appendReply(bestMatch(for: trimmed))
     }
 
     private func appendTurn(_ kind: ChatTurn.Kind) {
         messages.append(ChatTurn(kind: kind))
+    }
+
+    // How long the blurred-paragraph skeleton holds before the real text lands.
+    private func thinkingBeat() -> Double { Double.random(in: 5.1...7.8) }
+
+    // Instant answers are the tell that the conversation is canned: park the text skeleton
+    // for a beat, then swap it for the real reply in place. Every turn that renders text
+    // goes through this.
+    private func appendReply(_ kind: ChatTurn.Kind) {
+        let thinking = ChatTurn(kind: .thinking)
+        messages.append(thinking)
+        resolveThinking(thinking.id, into: kind)
+    }
+
+    // Swap the parked skeleton for the real turn once the loading beat has played.
+    private func resolveThinking(_ thinkingID: UUID, into kind: ChatTurn.Kind) {
+        Task {
+            try? await Task.sleep(for: .seconds(thinkingBeat()))
+            guard let idx = messages.firstIndex(where: { $0.id == thinkingID }) else { return }
+            withAnimation { messages[idx] = ChatTurn(kind: kind) }
+        }
+    }
+
+    // MARK: Entrance choreography
+
+    // Each piece of a composed turn gates itself with RevealAfter: invisible (layout space
+    // already claimed, so the scrollTo(anchor: .top) pin holds still) until its scheduled
+    // beat, then animated in. State-driven on purpose — child .transition modifiers do NOT
+    // fire when the thing that got inserted is an ancestor turn, so delayed insertion
+    // transitions silently no-op here.
+    private var popSpring: Animation { .spring(response: 0.35, dampingFraction: 0.6) }
+
+    // Order cards land 250 ms apart. Prose paces itself by word count — everything that
+    // follows a StreamingText waits out its streamDuration, so the choreography stays glued
+    // to the "spoken" text however long it is.
+    private var orderStaggerStep: Double { 0.25 }
+
+    // How long StreamingText takes to speak `text` — the scheduling clock for whatever
+    // comes after it. Mean pace; the per-word jitter averages out across a sentence.
+    private func streamDuration(_ text: String) -> Double {
+        Double(text.split(separator: " ").count) * siriWordPace
+    }
+}
+
+// MARK: - Loading theater (file-private)
+
+// The silhouette of a paragraph being written: real glyphs blurred past legibility, with a
+// band of light sweeping across the words until the real reply takes this turn's place.
+// Two copies of the same text — a dim base and a bright one revealed only inside the moving
+// band — so the sweep reads on any background (a white band over gray-on-white washed out).
+// ponytail: TimelineView instead of onAppear + repeatForever — the phase comes from the
+// clock, so a lazy-stack re-appear can't freeze the loop mid-sweep.
+private struct ThinkingSkeletonView: View {
+    // One believable line per row — separate Texts (not one wrapping paragraph) so every
+    // row can run its own sweep. Blurred into a smudge, only the shape of text reads.
+    private let lines = [
+        "Looking through the ticket details and checking the best",
+        "verified resale marketplaces for what the next step is,",
+        "pulling together the current listings and prices there",
+        "so everything is ready in a moment.",
+    ]
+    // One shared cycle, strict cascade: the top row's light launches first and crosses
+    // fastest; each row below launches a beat later and crosses slower, so the sweep runs
+    // top → bottom every cycle — 1st, 2nd, 3rd, 4th slowest — then repeats.
+    private let cycle = 3.2
+    // Row-to-row differences are barely-there fractions of a second: launches ~50ms apart,
+    // crossings ~30ms apart — a slow, tight ripple, not a marching band.
+    private let startLags: [Double] = [0, 0.015, 0.03, 0.045]
+    private let crossDurations: [Double] = [0.35, 0.36, 0.37, 0.38]
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let cyclePhase = (timeline.date.timeIntervalSinceReferenceDate / cycle)
+                .truncatingRemainder(dividingBy: 1)
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(lines.indices, id: \.self) { index in
+                    let progress = min(max((cyclePhase - startLags[index]) / crossDurations[index], 0), 1)
+                    shimmerLine(lines[index], phase: progress)
+                }
+            }
+        }
+    }
+
+    private func shimmerLine(_ text: String, phase: Double) -> some View {
+        ZStack(alignment: .leading) {
+            lineText(text, Color(.systemGray4))
+            lineText(text, Color(.systemGray))
+                .mask {
+                    GeometryReader { geo in
+                        LinearGradient(colors: [.clear, .white, .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: geo.size.width * 0.4)
+                            .offset(x: geo.size.width * (-0.4 + phase * 1.8))
+                    }
+                }
+        }
+    }
+
+    private func lineText(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.body)
+            .foregroundStyle(color)
+            .blur(radius: 4)
+            .lineLimit(1)
+    }
+}
+
+// One spinner-to-checkmark row per marketplace, completing ~1.2s apart; calls onDone half
+// a beat after the last row so the orders-placed turn can take this turn's place.
+private struct PlacingOrdersView: View {
+    let onDone: () -> Void
+    @State private var completed = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            StreamingText(text: "Placing your orders…")
+                .font(.body)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(placedOrders.enumerated()), id: \.offset) { index, order in
+                    HStack(spacing: 10) {
+                        ZStack {
+                            if index < completed {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.body)
+                                    .foregroundStyle(.green)
+                                    .transition(.scale.combined(with: .opacity))
+                            } else {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                        .frame(width: 22, height: 22)
+                        Text(order.platform)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(index < completed ? .primary : .secondary)
+                    }
+                }
+            }
+        }
+        .task {
+            for _ in placedOrders.indices {
+                try? await Task.sleep(for: .seconds(2.3))
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { completed += 1 }
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+            onDone()
+        }
+    }
+}
+
+// Holds content invisible — layout space already claimed — until `delay` seconds after its
+// first appearance, then animates it in. This is the stagger workhorse: state-driven because
+// child .transition modifiers don't fire when the inserted thing is an ancestor turn.
+// A nil delay renders statically (the auth sheet's reuse of planStepView).
+// ponytail: same replay guard as StreamingText — once revealed, lazy-stack re-appears skip
+// the wait entirely.
+private struct RevealAfter<Content: View>: View {
+    let delay: Double?
+    var rise: CGFloat = 10
+    var scale: CGFloat = 1
+    var blur: CGFloat = 0
+    var animation: Animation = .spring(response: 0.4, dampingFraction: 0.85)
+    @ViewBuilder let content: Content
+
+    @State private var revealed = false
+
+    private var shown: Bool { revealed || delay == nil }
+
+    var body: some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .blur(radius: shown ? 0 : blur)
+            .scaleEffect(shown ? 1 : scale)
+            .offset(y: shown ? 0 : rise)
+            .task {
+                guard let delay, !revealed else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                withAnimation(animation) { revealed = true }
+            }
+    }
+}
+
+// Skeleton-then-reveal for the seeded Wallet ticket card. That turn ships in seedMessages,
+// so it's on screen at first render — insertion transitions can never fire — which is why
+// this one runs on @State instead: ~0.8s of .redacted placeholder with one highlight sweep,
+// then a crossfade to the real card. .disabled(true) keeps the Wallet deep link dead until
+// it resolves.
+// ponytail: `guard !resolved`, not a parent-owned flag — LazyVStack keeps this row's @State
+// alive offscreen, but .task re-fires on every re-appear and would replay the shimmer.
+private struct SkeletonRevealView<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var resolved = false
+    @State private var shimmerX: CGFloat = -0.4
+
+    var body: some View {
+        // ZStack, not Group: both branches exist briefly during the crossfade, and inside the
+        // turn's VStack a Group would stack them vertically for that frame.
+        ZStack {
+            if resolved {
+                content
+            } else {
+                content
+                    .disabled(true)
+                    .redacted(reason: .placeholder)
+                    .overlay { shimmer }
+            }
+        }
+        .task {
+            guard !resolved else { return }
+            withAnimation(.linear(duration: 0.8)) { shimmerX = 1.05 }
+            try? await Task.sleep(for: .seconds(0.8))
+            withAnimation(.easeOut(duration: 0.3)) { resolved = true }
+        }
+    }
+
+    // One left-to-right highlight pass, clipped to the card's corner radius.
+    private var shimmer: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [.clear, .white.opacity(0.5), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: geo.size.width * 0.35)
+                .offset(x: geo.size.width * shimmerX)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Token streaming (file-private)
+
+// Mean seconds per word for Siri prose; StreamingText jitters ±30% around it so the
+// cadence reads as generation, not a metronome. streamDuration uses the same number to
+// schedule whatever follows the text.
+private let siriWordPace = 0.101
+
+// Word-by-word reveal for canned Siri text — the LLM-token-streaming look. The full string
+// sits invisible underneath so the row claims its final height up front: no reflow while
+// words land, and the scrollTo(anchor: .top) pin holds still.
+// ponytail: same replay guard idea as SkeletonRevealView — .task refires on every
+// lazy-stack re-appear, so a non-zero `shown` snaps straight to the end.
+private struct StreamingText: View {
+    let text: String
+    var startDelay: Double = 0
+
+    @State private var shown = 0
+
+    private var words: [Substring] { text.split(separator: " ") }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(text).opacity(0)
+            Text(words.prefix(shown).joined(separator: " "))
+        }
+        .task {
+            guard shown == 0 else { shown = words.count; return }
+            try? await Task.sleep(for: .seconds(startDelay))
+            for index in words.indices {
+                if Task.isCancelled { break }
+                shown = index + 1
+                try? await Task.sleep(for: .seconds(siriWordPace * Double.random(in: 0.7...1.3)))
+            }
+            shown = words.count
+        }
+    }
+}
+
+// ponytail: view-side accessor so streamDuration can price a block without SiriChatContent
+// growing animation concerns.
+private extension ArticleBlock {
+    var text: String {
+        switch self {
+        case .paragraph(let text), .bullet(let text): return text
+        }
     }
 }
 
